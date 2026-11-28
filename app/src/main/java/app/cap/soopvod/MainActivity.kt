@@ -27,6 +27,10 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity() {
+    companion object {
+        const val TEMPLATE = "-f \"worst[vcodec!=none]/worst\" --no-restrict-filenames -o \"%(uploader)s - %(title).150B.%(ext)s\""
+    }
+
 
     private val ui = Handler(Looper.getMainLooper())
     private lateinit var status: TextView
@@ -140,10 +144,28 @@ class MainActivity : Activity() {
         root.addView(bgBox)
 
         cmdBox = CheckBox(this).apply {
-            text = "YTDLnis '선호하는 명령 템플릿'으로 받기\n(파트가 여러 개인 다시보기도 전부 받음. YTDLnis에 템플릿 먼저 설정 필요)"
+            text = "최저 화질 + 전체 파트로 받기 (명령 템플릿 방식, 추천)\n(끄면 YTDLnis가 화질 설정을 무시하고 최고 화질로 받음. 아래 버튼으로 템플릿 먼저 설정)"
             setOnCheckedChangeListener { _, b -> Store.setCmdMode(this@MainActivity, b) }
         }
         root.addView(cmdBox)
+
+        button("YTDLnis 템플릿 설정 방법 (내용 복사)") {
+            val cm = getSystemService(android.content.ClipboardManager::class.java)
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("template", TEMPLATE))
+            AlertDialog.Builder(this)
+                .setTitle("YTDLnis 명령 템플릿 설정")
+                .setMessage(
+                    "템플릿 내용을 복사해뒀어.\n\n" +
+                    "1. YTDLnis → 명령 템플릿에서 SOOP 템플릿을 열거나 새로 만들기\n" +
+                    "2. 내용을 지우고 붙여넣기:\n$TEMPLATE\n\n" +
+                    "3. URL 정규식: sooplive\n" +
+                    "4. '선호하는 명령 템플릿' 켜기 ← 이게 핵심\n" +
+                    "5. 업데이트(저장)\n\n" +
+                    "그다음 이 앱의 테스트 버튼으로 확인해봐."
+                )
+                .setPositiveButton("확인", null)
+                .show()
+        }
 
         intervalBtn = button("") {
             pickMinutes("평소 확인 간격", intArrayOf(1, 2, 3, 5, 10, 15, 30, 60)) {

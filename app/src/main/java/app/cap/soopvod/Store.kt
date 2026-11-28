@@ -54,7 +54,14 @@ object Store {
         e.apply()
     }
 
-    fun cmdMode(c: Context) = p(c).getBoolean("cmd", false)
+    /** 명령 템플릿 방식(기본 켜짐). YTDLnis 동영상 방식은 바로 받기일 때 화질 설정을 무시하고 최고 화질로 받음 */
+    fun cmdMode(c: Context): Boolean {
+        val sp = p(c)
+        if (!sp.getBoolean("cmd_v2", false)) {
+            sp.edit().putBoolean("cmd", true).putBoolean("cmd_v2", true).apply()
+        }
+        return sp.getBoolean("cmd", true)
+    }
     fun setCmdMode(c: Context, v: Boolean) = p(c).edit().putBoolean("cmd", v).apply()
 
     fun bgFlag(c: Context) = p(c).getBoolean("bg", true)
