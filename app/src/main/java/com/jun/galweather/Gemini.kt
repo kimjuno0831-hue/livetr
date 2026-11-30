@@ -42,7 +42,7 @@ class Gemini(private val apiKey: String, private val model: String) {
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
 
-        val text = http.newCall(req).execute().use { res ->
+        val text = executeWithDnsRetry(req).use { res ->
             val s = res.body?.string().orEmpty()
             when {
                 res.code == 429 -> throw GeminiRateLimitException("제미나이 사용 한도 초과 (잠시 후 다시 시도)")
@@ -69,6 +69,23 @@ class Gemini(private val apiKey: String, private val model: String) {
         }
         if (sb.isBlank()) throw GeminiBlockedException("빈 응답 (finishReason=$finish)")
         return parseLooseJson(sb.toString())
+    }
+
+    /** 일시적인 DNS 실패는 잠깐 기다렸다 두 번까지 다시 시도 */
+    private fun executeWithDnsRetry(req: Request): okhttp3.Response {
+        var last: java.net.UnknownHostException? = null
+        repeat(3) { attempt ->
+            try {
+                return http.newCall(req).execute()
+            } catch (e: java.net.UnknownHostException) {
+                last = e
+                if (attempt < 2) Thread.sleep(5_000)
+            }
+        }
+        throw IOException(
+            "제미나이 서버 주소를 찾지 못했어 (generativelanguage.googleapis.com). " +
+                "개인 DNS·광고 차단 앱이 이 주소를 막고 있는지 확인해줘", last
+        )
     }
 
     private fun errorMessage(s: String): String =

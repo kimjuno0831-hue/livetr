@@ -125,7 +125,11 @@ class DcClient(private val galleryType: String, private val galleryId: String) {
             val out = ArrayList<Post>()
             for (tr in doc.select("tr.ub-content")) {
                 val numText = tr.selectFirst("td.gall_num")?.text()?.trim().orEmpty()
-                val no = numText.toLongOrNull() ?: continue // 공지/설문/AD 는 번호가 숫자가 아님
+                val no = numText.toLongOrNull() ?: continue // 설문/AD 는 번호가 숫자가 아님
+                // 마이너 갤 공지는 번호가 숫자라서 따로 걸러야 한다 (예전 날짜가 섞여 들어오는 원인)
+                val subject = tr.selectFirst("td.gall_subject")?.text()?.trim().orEmpty()
+                if (tr.attr("data-type") == "icon_notice" || subject == "공지" || subject == "설문" ||
+                    subject == "AD" || subject == "이슈") continue
                 val titleA = tr.selectFirst("td.gall_tit a") ?: continue
                 val title = titleA.ownText().trim().ifEmpty { titleA.text().trim() }
                 val replies = tr.selectFirst("td.gall_tit .reply_num")?.text()
@@ -137,7 +141,7 @@ class DcClient(private val galleryType: String, private val galleryId: String) {
                 val dateMs = try { fmt.parse(dateAttr)?.time } catch (e: Exception) { null } ?: continue
                 val views = tr.selectFirst("td.gall_count")?.text()?.filter { it.isDigit() }?.toIntOrNull() ?: 0
                 val reco = tr.selectFirst("td.gall_recommend")?.text()?.filter { it.isDigit() }?.toIntOrNull() ?: 0
-                val head = tr.selectFirst("td.gall_subject")?.text()?.trim().orEmpty()
+                val head = subject
                 out += Post(no, head, title, nick, uid, dateMs, views, reco, replies, concept)
             }
             return out

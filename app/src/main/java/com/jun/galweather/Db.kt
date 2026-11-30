@@ -112,6 +112,15 @@ class Db(context: Context) : SQLiteOpenHelper(context, "galweather.db", null, 1)
         return out
     }
 
+    /** v2 이전에 잘못 들어간 공지글 제거 + 남은 글 중 가장 오래된 시각 (평소 수준 계산 시작점 복구용) */
+    fun repairNotices(gallery: String): Long {
+        writableDatabase.delete("posts", "gallery=? AND head IN ('공지','설문','AD','이슈')", arrayOf(gallery))
+        writableDatabase.delete("reports", "gallery=?", arrayOf(gallery))
+        return readableDatabase.rawQuery("SELECT MIN(date_ms) FROM posts WHERE gallery=?", arrayOf(gallery)).use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L
+        }
+    }
+
     fun cleanup(now: Long) {
         writableDatabase.delete("posts", "date_ms<?", arrayOf((now - 9L * DAY).toString()))
         writableDatabase.delete("reports", "created<?", arrayOf((now - 14L * DAY).toString()))
