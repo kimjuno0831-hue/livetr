@@ -23,6 +23,11 @@ class Prefs(context: Context) {
     val apiKey: String get() = sp.getString(KEY_API_KEY, "")!!.trim()
     val model: String get() = sp.getString(KEY_MODEL, DEFAULT_MODEL)!!.trim().ifEmpty { DEFAULT_MODEL }
 
+    /** 기본 모델 + 예비 모델 (중복 제거, 입력 순서대로) */
+    val models: List<String>
+        get() = (listOf(model) + sp.getString(KEY_FALLBACK, DEFAULT_FALLBACK)!!
+            .split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }).distinct()
+
     /** 메인 화면에서 보고 있는 갤러리 */
     var selectedGallery: Gallery
         get() = Galleries.byKey(sp.getString("selected_gallery", null)) ?: Galleries.ALL.first()
@@ -38,7 +43,9 @@ class Prefs(context: Context) {
         const val KEY_HIDDEN = "hidden_topics"
         const val KEY_API_KEY = "api_key"
         const val KEY_MODEL = "model"
+        const val KEY_FALLBACK = "fallback_models"
         const val DEFAULT_MODEL = "gemini-flash-latest"
+        const val DEFAULT_FALLBACK = "gemini-flash-lite-latest, gemini-2.5-flash"
     }
 }
 

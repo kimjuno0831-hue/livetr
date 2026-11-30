@@ -81,36 +81,38 @@ class Analyzer(
             return report
         }
 
-        val gemini = Gemini(prefs.apiKey, prefs.model)
         val system = systemPrompt()
+        val fullPrompt = buildUserPrompt(startMs, endMs, titleList, indexOf, details)
+        val titlesOnly = buildUserPrompt(startMs, endMs, titleList, indexOf, emptyMap())
         var llm: JSONObject? = null
-        var err = ""
-        val attempts = listOf(
-            buildUserPrompt(startMs, endMs, titleList, indexOf, details),
-            buildUserPrompt(startMs, endMs, titleList, indexOf, emptyMap()) // 차단 시: 본문 없이 재시도
-        )
-        loop@ for ((n, prompt) in attempts.withIndex()) {
-            for (retry in 0..1) {
+        var usedModel = ""
+        val errors = ArrayList<String>()
+
+        // 기본 모델 → 예비 모델 순서로 시도. 모델마다: 본문 포함 → (거부되면) 제목만
+        models@ for (model in prefs.models) {
+            val gemini = Gemini(prefs.apiKey, model)
+            for ((n, prompt) in listOf(fullPrompt, titlesOnly).withIndex()) {
                 try {
                     llm = gemini.generateJson(system, prompt)
-                    break@loop
-                } catch (e: GeminiRateLimitException) {
-                    err = e.message.orEmpty()
-                    if (retry == 0) Thread.sleep(45_000) else break@loop
+                    usedModel = model
+                    break@models
+                } catch (e: GeminiAuthException) {
+                    errors += e.message.orEmpty()
+                    break@models // 키 문제는 모델을 바꿔도 같다
                 } catch (e: GeminiBlockedException) {
-                    err = "제미나이가 내용을 거부함 (${e.message})"
-                    log("attempt $n blocked: ${e.message}")
-                    continue@loop
+                    log("$model attempt $n blocked: ${e.message}")
+                    if (n == 1) errors += "'$model' 내용 거부 (${e.message})"
+                    // 본문 빼고 같은 모델로 한 번 더
                 } catch (e: Exception) {
-                    err = e.message ?: e.javaClass.simpleName
-                    break@loop
+                    errors += e.message ?: "'$model' ${e.javaClass.simpleName}"
+                    continue@models // 한도 초과·모델 없음·서버 오류 → 다음 모델
                 }
             }
         }
 
         if (llm == null) {
             // 요약 실패: 원문을 대신 보여주지 않고, 양 지표만 남긴다
-            report.put("llmOk", false).put("llmError", err.ifEmpty { "요약 실패" })
+            report.put("llmOk", false).put("llmError", errors.joinToString("\n").ifEmpty { "요약 실패" })
             report.put("sev", -1.0).put("sevLevel", -1).put("state", stateOf(volLevel, -1))
             return report
         }
@@ -143,7 +145,7 @@ class Analyzer(
             .put("hostilePct", titleHostile).put("severePct", titleSevere)
 
         // ---------- 요약 ----------
-        report.put("llmOk", true)
+        report.put("llmOk", true).put("model", usedModel)
             .put("headline", llm.optString("headline"))
             .put("mood", llm.optString("mood"))
             .put("infoTrend", llm.optString("infoTrend"))

@@ -11,6 +11,8 @@ import java.util.concurrent.TimeUnit
 
 class GeminiBlockedException(msg: String) : IOException(msg)
 class GeminiRateLimitException(msg: String) : IOException(msg)
+/** API 키 문제: 다른 모델로 바꿔도 소용없음 */
+class GeminiAuthException(msg: String) : IOException(msg)
 
 /** Gemini API (generateContent) 최소 클라이언트. JSON 응답만 받는다. */
 class Gemini(private val apiKey: String, private val model: String) {
@@ -45,9 +47,12 @@ class Gemini(private val apiKey: String, private val model: String) {
         val text = executeWithDnsRetry(req).use { res ->
             val s = res.body?.string().orEmpty()
             when {
-                res.code == 429 -> throw GeminiRateLimitException("제미나이 사용 한도 초과 (잠시 후 다시 시도)")
+                res.code == 429 -> throw GeminiRateLimitException("'$model' 사용 한도 초과")
                 res.code == 404 -> throw IOException("모델 '$model'을 찾을 수 없음. 설정에서 모델 이름을 확인해줘")
-                res.code == 400 || res.code == 403 -> throw IOException("제미나이 요청 거부 (${res.code}): API 키를 확인해줘. ${errorMessage(s)}")
+                res.code == 401 || res.code == 403 ||
+                    (res.code == 400 && s.contains("API_KEY")) ->
+                    throw GeminiAuthException("제미나이 요청 거부 (${res.code}): API 키를 확인해줘. ${errorMessage(s)}")
+                res.code == 400 -> throw IOException("'$model' 요청 오류 (400): ${errorMessage(s)}")
                 !res.isSuccessful -> throw IOException("제미나이 오류 ${res.code}: ${errorMessage(s)}")
             }
             s

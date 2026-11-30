@@ -212,6 +212,7 @@ class MainActivity : AppCompatActivity() {
         val total = r.optInt("postCount", 0)
         box.addView(
             text(
+                (r.optString("model").let { if (it.isEmpty()) "" else "요약 모델: $it\n" }) +
                 "분석: 글 ${total}개 중 제목 ${sampled}개, 반응 많은 글은 본문·댓글까지 · 적대 표현 제목 비율 " +
                     "${r.optDouble("hostilePct", 0.0).roundToInt()}%",
                 12f, secondary = true, top = 14
