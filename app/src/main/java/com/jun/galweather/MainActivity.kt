@@ -15,6 +15,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import com.google.android.material.button.MaterialButton
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -35,13 +36,14 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         prefs = Prefs(this)
         db = Db(this)
+        Galleries.byKey(intent.getStringExtra(EXTRA_GALLERY))?.let { prefs.selectedGallery = it }
 
         if (Build.VERSION.SDK_INT >= 33 && prefs.notifyMode != "none") {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
 
         findViewById<Button>(R.id.refresh).setOnClickListener {
-            CollectWorker.runNow(this)
+            CollectWorker.runNow(this, prefs.selectedGallery)
             Toast.makeText(this, "수집 중… 1~3분 정도 걸려", Toast.LENGTH_SHORT).show()
         }
         findViewById<Button>(R.id.settings).setOnClickListener {
@@ -69,10 +71,40 @@ class MainActivity : AppCompatActivity() {
         render()
     }
 
-    private val galleryKey get() = "${prefs.galleryType}/${prefs.galleryId}"
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        Galleries.byKey(intent.getStringExtra(EXTRA_GALLERY))?.let {
+            prefs.selectedGallery = it; shownReportId = null; detailOpen = false
+        }
+        render()
+    }
+
+    private val galleryKey get() = prefs.selectedGallery.key
+
+    private fun renderTabs() {
+        val row = findViewById<LinearLayout>(R.id.galleryTabs)
+        row.removeAllViews()
+        val selected = prefs.selectedGallery
+        for ((i, g) in Galleries.ALL.withIndex()) {
+            val isSel = g == selected
+            val b = if (isSel) MaterialButton(this)
+            else MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
+            b.text = if (prefs.isOn(g)) g.name else "${g.name} (꺼짐)"
+            b.setAllCaps(false)
+            b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (i > 0) marginStart = (8 * resources.displayMetrics.density).toInt()
+            }
+            b.setOnClickListener {
+                if (!isSel) {
+                    prefs.selectedGallery = g; shownReportId = null; detailOpen = false; render()
+                }
+            }
+            row.addView(b)
+        }
+    }
 
     private fun render() {
-        findViewById<TextView>(R.id.galleryName).text = "${prefs.galleryId} 갤러리"
+        renderTabs()
         val reports = db.recentReports(galleryKey, 200)
         val entry = if (shownReportId == null) reports.firstOrNull() else reports.firstOrNull { it.first == shownReportId }
         renderStatus()
@@ -190,12 +222,14 @@ class MainActivity : AppCompatActivity() {
         }
 
     private fun renderStatus() {
+        val g = prefs.selectedGallery
+        val st = prefs.state(g)
         val sb = StringBuilder()
-        if (!prefs.enabled) sb.append("자동 수집 꺼짐 · ")
-        val lc = prefs.lastCollectAt
+        if (!prefs.isOn(g)) sb.append("이 갤러리는 자동 수집 꺼짐 ('지금 갱신'은 가능) · ")
+        val lc = st.lastCollectAt
         sb.append(if (lc > 0) "마지막 수집 ${fmt.format(lc)}" else "아직 수집 전")
         sb.append(" · 요약 주기 ${prefs.reportIntervalHours}시간")
-        if (prefs.lastError.isNotEmpty() && shownReportId == null) sb.append("\n최근 오류: ").append(prefs.lastError)
+        if (st.lastError.isNotEmpty() && shownReportId == null) sb.append("\n최근 오류: ").append(st.lastError)
         findViewById<TextView>(R.id.status).text = sb
     }
 
@@ -234,6 +268,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        const val EXTRA_GALLERY = "gallery"
+
         fun stateName(s: String) = when (s) {
             "calm" -> "평온"
             "lively" -> "떠들썩 (분위기는 괜찮음)"

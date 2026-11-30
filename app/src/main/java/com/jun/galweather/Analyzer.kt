@@ -16,21 +16,23 @@ import kotlin.math.roundToInt
  */
 class Analyzer(
     private val prefs: Prefs,
+    private val gal: Gallery,
+    private val state: GalleryState,
     private val db: Db,
     private val dc: DcClient,
     private val log: (String) -> Unit = {}
 ) {
-    private val gallery = "${prefs.galleryType}/${prefs.galleryId}"
+    private val gallery = gal.key
 
     fun buildReport(startMs: Long, endMs: Long): JSONObject {
         val all = db.postsBetween(gallery, startMs, endMs).filter { !it.head.contains("공지") }
         val report = JSONObject()
             .put("start", startMs).put("end", endMs).put("created", System.currentTimeMillis())
-            .put("gallery", prefs.galleryId)
+            .put("gallery", gal.id)
 
         // ---------- 양 ----------
         // 설치 직후처럼 수집 기록이 기간보다 짧으면, 실제로 수집한 구간 길이로 나눈다
-        val effectiveStart = if (prefs.coverageStart > startMs) prefs.coverageStart else startMs
+        val effectiveStart = if (state.coverageStart > startMs) state.coverageStart else startMs
         val hours = max(1.0, (endMs - effectiveStart) / Db.HOUR.toDouble())
         val rate = all.size / hours
         val commentSum = all.sumOf { it.replies }
@@ -153,13 +155,29 @@ class Analyzer(
 
     // ---------------- 평소 수준 ----------------
 
-    /** 지난 7일 시간당 글 수의 중앙값. 수집 기록이 24시간 미만이면 -1 (측정 중) */
+    /**
+     * 지난 7일을 6시간 단위로 나눠 각 구간의 시간당 글 수를 구하고 그 중앙값을 평소 수준으로 쓴다.
+     * (글이 적은 갤에서도 0인 시간을 그대로 반영하고, 불탔던 날 하루에 기준이 끌려가지 않게)
+     * 수집 기록이 24시간 미만이면 -1 (측정 중)
+     */
     private fun baselineRate(windowStart: Long): Double {
-        val from = max(prefs.coverageStart, windowStart - 7 * Db.DAY)
-        if (prefs.coverageStart == 0L || windowStart - from < Db.DAY) return -1.0
-        val counts = db.hourlyCounts(gallery, from, windowStart).values.filter { it > 0 }.sorted()
-        if (counts.size < 12) return -1.0
-        return counts[counts.size / 2].toDouble()
+        if (state.coverageStart == 0L) return -1.0
+        val from = max(state.coverageStart, windowStart - 7 * Db.DAY)
+        if (windowStart - from < Db.DAY) return -1.0
+        val hourly = db.hourlyCounts(gallery, from, windowStart)
+        val block = 6 * Db.HOUR
+        val rates = ArrayList<Double>()
+        var t = windowStart - block
+        while (t >= from) {
+            var sum = 0
+            for (h in (t / Db.HOUR) until ((t + block) / Db.HOUR)) sum += hourly[h] ?: 0
+            rates += sum / 6.0
+            t -= block
+        }
+        if (rates.size < 4) return -1.0
+        rates.sort()
+        val median = rates[rates.size / 2]
+        return if (median > 0) median else 0.1 // 아주 조용한 갤: 0으로 나누지 않게
     }
 
     /** 최근 리포트들의 적대도 중앙값. 3개 미만이면 -1 */
@@ -220,9 +238,10 @@ class Analyzer(
 
     private fun systemPrompt(): String {
         val sb = StringBuilder()
+        sb.append("[대상 갤러리] ${gal.name} 갤러리 — ${gal.description}\n\n")
         sb.append(
             """
-너는 디시인사이드 마이너 갤러리의 여론을 정리해 주는 분석가야. 이 요약을 보는 사람은 갤 분위기를 알고 싶지만,
+너는 디시인사이드 갤러리의 여론을 정리해 주는 분석가야. 이 요약을 보는 사람은 갤 분위기를 알고 싶지만,
 불타는 이슈의 원문을 직접 보다가 정신적으로 지치는 것을 피하려고 이 요약을 본다.
 
 [규칙]
@@ -230,7 +249,7 @@ class Analyzer(
    다만 표현은 차분하고 중립적인 서술로 한다.
 2. 원문을 직접 인용하지 않는다. 욕설, 비속어, 조롱, 비하, 혐오 표현은 절대 옮기지 않는다.
    "~에 대한 불만이 많음", "~를 비판하는 의견" 같은 식으로 서술한다.
-3. 개별 갤러(닉네임, 고정닉, IP)는 언급하지 않는다. 개발사·운영사·공식 인물은 언급해도 된다.
+3. 개별 갤러(닉네임, 고정닉, IP)는 언급하지 않는다. 개발사·운영사·공식 인물, 그리고 갤러리에서 다루는 인터넷 방송인(스트리머)은 이름을 언급해도 된다.
 4. 디시 특유의 거친 말투(습관적 욕설, 밈, 과장)는 그 자체로 적대로 보지 않는다.
    특정 대상(개발사/운영, 다른 유저나 집단, 갤 내부 상대)을 실제로 공격·비난·조롱하는지로 판단한다.
 5. 커뮤니티 은어나 밈은 직역하지 말고 뜻이 바로 통하게 풀어서 쓴다.

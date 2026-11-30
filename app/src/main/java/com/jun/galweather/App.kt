@@ -13,7 +13,7 @@ class App : Application() {
             ch.description = "갤 분위기 요약이 준비됐을 때 알림"
             getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
-        if (Prefs(this).enabled) CollectWorker.schedule(this)
+        CollectWorker.sync(this)
     }
 
     companion object {

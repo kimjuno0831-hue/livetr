@@ -12,7 +12,9 @@ import android.text.InputType
 import androidx.appcompat.app.AppCompatActivity
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
+import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.SwitchPreferenceCompat
 
 class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,9 +44,21 @@ class SettingsActivity : AppCompatActivity() {
                     if (p.text.isNullOrBlank()) "없음 (쉼표로 구분해서 입력)" else p.text
                 }
 
-            findPreference<Preference>(Prefs.KEY_ENABLED)?.setOnPreferenceChangeListener { _, v ->
-                if (v == true) CollectWorker.schedule(requireContext(), replace = true) else CollectWorker.cancel(requireContext())
-                true
+            findPreference<PreferenceCategory>("galleries")?.let { cat ->
+                for (g in Galleries.ALL) {
+                    cat.addPreference(SwitchPreferenceCompat(requireContext()).apply {
+                        key = g.enabledPrefKey
+                        title = g.name
+                        summary = g.id
+                        setDefaultValue(true)
+                        isIconSpaceReserved = false
+                        setOnPreferenceChangeListener { _, _ ->
+                            // 저장된 뒤에 반영되도록 한 박자 늦게
+                            view?.post { CollectWorker.sync(requireContext()) }
+                            true
+                        }
+                    })
+                }
             }
             findPreference<Preference>(Prefs.KEY_NOTIFY)?.setOnPreferenceChangeListener { _, v ->
                 if (v != "none" && Build.VERSION.SDK_INT >= 33) {

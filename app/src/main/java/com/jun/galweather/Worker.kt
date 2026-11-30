@@ -33,41 +33,41 @@ class CollectWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val prefs = Prefs(applicationContext)
-        val force = inputData.getBoolean(KEY_FORCE, false)
-        if (!prefs.enabled && !force) return@withContext Result.success()
-
+        val forceKey = inputData.getString(KEY_FORCE)
+        val targets = if (forceKey != null) listOfNotNull(Galleries.byKey(forceKey)) else prefs.enabledGalleries
         val db = Db(applicationContext)
-        val dc = DcClient(prefs.galleryType, prefs.galleryId)
-        val gallery = "${prefs.galleryType}/${prefs.galleryId}"
+        for (g in targets) runGallery(prefs, db, g, force = forceKey != null)
+        db.cleanup(System.currentTimeMillis())
+        Result.success()
+    }
+
+    private fun runGallery(prefs: Prefs, db: Db, g: Gallery, force: Boolean) {
+        val st = prefs.state(g)
+        val dc = DcClient(g.type, g.id)
         val now = System.currentTimeMillis()
         val intervalMs = prefs.reportIntervalHours * Db.HOUR
-
         try {
-            collect(prefs, db, dc, gallery, now, intervalMs)
-            prefs.lastCollectAt = now
-            db.cleanup(now)
-
-            val due = now - prefs.lastReportAt >= intervalMs - 10 * 60_000L
+            collect(st, db, dc, g.key, now, intervalMs)
+            st.lastCollectAt = now
+            val due = now - st.lastReportAt >= intervalMs - 10 * 60_000L
             if (force || due) {
-                val analyzer = Analyzer(prefs, db, dc) { Log.d(TAG, it) }
+                val analyzer = Analyzer(prefs, g, st, db, dc) { Log.d(TAG, it) }
                 val report = analyzer.buildReport(now - intervalMs, now)
-                db.insertReport(gallery, now - intervalMs, now, report.toString())
-                prefs.lastReportAt = now
-                prefs.lastError = if (report.optBoolean("llmOk")) "" else report.optString("llmError")
-                if (!force) maybeNotify(prefs, report)
+                db.insertReport(g.key, now - intervalMs, now, report.toString())
+                st.lastReportAt = now
+                st.lastError = if (report.optBoolean("llmOk")) "" else report.optString("llmError")
+                if (!force) maybeNotify(prefs, g, report)
             } else {
-                prefs.lastError = ""
+                st.lastError = ""
             }
-            Result.success()
         } catch (e: Exception) {
-            Log.w(TAG, "collect failed", e)
-            prefs.lastError = "수집 실패: ${e.message ?: e.javaClass.simpleName}"
-            Result.success() // 다음 정기 실행에서 이어서 따라잡는다
+            Log.w(TAG, "collect failed ${g.id}", e)
+            st.lastError = "수집 실패: ${e.message ?: e.javaClass.simpleName}" // 다음 정기 실행에서 이어서 따라잡는다
         }
     }
 
-    private fun collect(prefs: Prefs, db: Db, dc: DcClient, gallery: String, now: Long, intervalMs: Long) {
-        val last = prefs.lastSeenNo
+    private fun collect(st: GalleryState, db: Db, dc: DcClient, gallery: String, now: Long, intervalMs: Long) {
+        val last = st.lastSeenNo
         var maxNo = last
         var oldestDate = Long.MAX_VALUE
         for (page in 1..MAX_PAGES) {
@@ -83,13 +83,13 @@ class CollectWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
                 break
             }
         }
-        if (prefs.coverageStart == 0L && oldestDate != Long.MAX_VALUE) prefs.coverageStart = oldestDate
+        if (st.coverageStart == 0L && oldestDate != Long.MAX_VALUE) st.coverageStart = oldestDate
         // 념글 목록: 추천 수 갱신 + 념글 표시
         try { db.upsertPosts(gallery, dc.fetchList(1, concept = true)) } catch (e: Exception) { Log.w(TAG, "concept", e) }
-        if (maxNo > last) prefs.lastSeenNo = maxNo
+        if (maxNo > last) st.lastSeenNo = maxNo
     }
 
-    private fun maybeNotify(prefs: Prefs, report: org.json.JSONObject) {
+    private fun maybeNotify(prefs: Prefs, g: Gallery, report: org.json.JSONObject) {
         val state = report.optString("state")
         val sevHigh = report.optInt("sevLevel", -1) >= 2
         val calm = state == "calm"
@@ -111,18 +111,20 @@ class CollectWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             else -> "지금은 잠잠해요. 요약이 준비됐어요."
         }
         val pi = PendingIntent.getActivity(
-            applicationContext, 0,
-            Intent(applicationContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            applicationContext, g.notifyId,
+            Intent(applicationContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(MainActivity.EXTRA_GALLERY, g.key),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val n = NotificationCompat.Builder(applicationContext, App.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle("갤 날씨")
+            .setContentTitle("갤 날씨 · ${g.name}")
             .setContentText(text)
             .setContentIntent(pi)
             .setAutoCancel(true)
             .build()
-        try { NotificationManagerCompat.from(applicationContext).notify(1, n) } catch (e: SecurityException) {}
+        try { NotificationManagerCompat.from(applicationContext).notify(g.notifyId, n) } catch (e: SecurityException) {}
     }
 
     companion object {
@@ -149,12 +151,18 @@ class CollectWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
         }
 
-        fun runNow(context: Context) {
+        /** 보고 있는 갤러리 하나만 바로 수집·요약 */
+        fun runNow(context: Context, g: Gallery) {
             val req = OneTimeWorkRequestBuilder<CollectWorker>()
                 .setConstraints(constraints)
-                .setInputData(workDataOf(KEY_FORCE to true))
+                .setInputData(workDataOf(KEY_FORCE to g.key))
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.KEEP, req)
+        }
+
+        /** 켜진 갤러리가 하나라도 있으면 정기 실행, 없으면 중지 */
+        fun sync(context: Context) {
+            if (Prefs(context).enabledGalleries.isEmpty()) cancel(context) else schedule(context)
         }
 
         const val NOW_WORK_NAME = NOW

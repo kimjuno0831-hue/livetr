@@ -10,12 +10,11 @@
         android:orientation="vertical"
         android:padding="20dp">
 
-        <TextView
-            android:id="@+id/galleryName"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:id="@+id/galleryTabs"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="?android:attr/textColorSecondary"
-            android:textSize="13sp" />
+            android:orientation="horizontal" />
 
         <!-- 상태 카드 -->
         <LinearLayout
