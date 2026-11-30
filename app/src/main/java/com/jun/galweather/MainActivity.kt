@@ -127,7 +127,7 @@ class MainActivity : AppCompatActivity() {
         val r = JSONObject(entry.second)
         val state = r.optString("state", "unknown")
         setCardColor(state)
-        stateLabel.text = stateName(state)
+        stateLabel.text = stateName(state, prefs.gentle)
         val old = shownReportId != null
         findViewById<TextView>(R.id.period).text =
             "${fmt.format(r.optLong("start"))} ~ ${fmt.format(r.optLong("end"))}" + if (old) "  (지난 요약)" else ""
@@ -146,7 +146,7 @@ class MainActivity : AppCompatActivity() {
         val sev = r.optDouble("sev", -1.0)
         val baseSev = r.optDouble("baseSev", -1.0)
         findViewById<TextView>(R.id.sevLine).text = buildString {
-            append("적대도  ").append(sevName(sevLevel))
+            append(if (prefs.gentle) "날카로움  " else "적대도  ").append(sevName(sevLevel, prefs.gentle))
             if (sev >= 0) {
                 append(" · ${sev.roundToInt()}/100")
                 if (baseSev >= 0) append(" (평소 ${baseSev.roundToInt()})") else append(" (평소 수준 측정 중)")
@@ -160,7 +160,14 @@ class MainActivity : AppCompatActivity() {
 
         val ok = r.optBoolean("llmOk")
         headline.text = if (ok) r.optString("headline") else "이번 회차는 요약을 만들지 못했어"
-        findViewById<TextView>(R.id.mood).text = if (ok) "전체 분위기: ${r.optString("mood")}" else ""
+        findViewById<TextView>(R.id.mood).text = if (!ok) "" else buildString {
+            append("전체 분위기: ").append(r.optString("mood"))
+            val good = r.optJSONArray("goodNews")
+            if (good != null && good.length() > 0) {
+                append("\n\n그래도 이런 얘기도 있어")
+                for (i in 0 until good.length()) append("\n· ").append(good.optString(i))
+            }
+        }
         findViewById<TextView>(R.id.errorText).apply {
             val e = r.optString("llmError")
             visibility = if (!ok && e.isNotEmpty()) View.VISIBLE else View.GONE
@@ -190,7 +197,9 @@ class MainActivity : AppCompatActivity() {
             box.addView(text(head, 16f, bold = true, top = 18))
             box.addView(text(t.optString("summary"), 14f, top = 4))
             val target = t.optString("target")
-            if (target.isNotEmpty()) box.addView(text("비판 대상: $target", 13f, secondary = true, top = 2))
+            if (target.isNotEmpty() && prefs.tone != "softer") {
+                box.addView(text("비판 대상: $target", 13f, secondary = true, top = 2))
+            }
         }
         val info = r.optString("infoTrend")
         if (info.isNotEmpty()) {
@@ -240,7 +249,7 @@ class MainActivity : AppCompatActivity() {
         }
         val labels = reports.map { (_, json) ->
             val r = JSONObject(json)
-            "${fmt.format(r.optLong("start"))} ~ ${fmt.format(r.optLong("end"))}   ${stateName(r.optString("state"))}"
+            "${fmt.format(r.optLong("start"))} ~ ${fmt.format(r.optLong("end"))}   ${stateName(r.optString("state"), prefs.gentle)}"
         }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle("지난 요약 (최근 2주)")
@@ -253,11 +262,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setCardColor(state: String) {
+        val gentle = prefs.gentle
         val color = when (state) {
             "calm" -> 0xFF5B9A78
             "lively" -> 0xFF4F7DB3
-            "tense" -> 0xFFC2803A
-            "burning" -> 0xFFB5524B
+            "tense" -> if (gentle) 0xFF9C8466 else 0xFFC2803A
+            "burning" -> if (gentle) 0xFF96706E else 0xFFB5524B
             else -> 0xFF8A8F98
         }.toInt()
         val bg = GradientDrawable().apply {
@@ -270,11 +280,11 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_GALLERY = "gallery"
 
-        fun stateName(s: String) = when (s) {
+        fun stateName(s: String, gentle: Boolean = false) = when (s) {
             "calm" -> "평온"
-            "lively" -> "떠들썩 (분위기는 괜찮음)"
-            "tense" -> "조용하지만 험악함"
-            "burning" -> "불탐"
+            "lively" -> if (gentle) "북적임 (분위기는 괜찮음)" else "떠들썩 (분위기는 괜찮음)"
+            "tense" -> if (gentle) "조용하지만 날카로운 편" else "조용하지만 험악함"
+            "burning" -> if (gentle) "많이 시끄러운 중" else "불탐"
             else -> "판단 보류"
         }
 
@@ -282,8 +292,11 @@ class MainActivity : AppCompatActivity() {
             0 -> "적음"; 1 -> "보통"; 2 -> "많음"; 3 -> "매우 많음"; else -> "평소 수준 측정 중"
         }
 
-        fun sevName(l: Int) = when (l) {
-            0 -> "낮음"; 1 -> "보통"; 2 -> "높음"; 3 -> "매우 높음"; else -> "측정 못 함"
+        fun sevName(l: Int, gentle: Boolean = false) = when (l) {
+            0 -> "낮음"; 1 -> "보통"
+            2 -> if (gentle) "높은 편" else "높음"
+            3 -> if (gentle) "꽤 높음" else "매우 높음"
+            else -> "측정 못 함"
         }
     }
 }

@@ -107,6 +107,7 @@ class CollectWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
 
         // 알림 문구에는 내용을 넣지 않는다. 상태만 담담하게.
         val text = when {
+            sevHigh && prefs.gentle -> "분위기가 평소보다 조금 날카로운 편이에요. 요약은 순하게 정리해뒀어요."
             sevHigh -> "분위기 지표가 평소보다 높아요. 요약을 확인할 수 있어요."
             else -> "지금은 잠잠해요. 요약이 준비됐어요."
         }

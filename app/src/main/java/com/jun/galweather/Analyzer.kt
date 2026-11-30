@@ -147,6 +147,8 @@ class Analyzer(
             .put("headline", llm.optString("headline"))
             .put("mood", llm.optString("mood"))
             .put("infoTrend", llm.optString("infoTrend"))
+            .put("goodNews", if (prefs.gentle) (llm.optJSONArray("goodNews") ?: JSONArray()) else JSONArray())
+            .put("tone", prefs.tone)
             .put("hiddenCount", llm.optInt("hiddenCount", 0))
             .put("topics", llm.optJSONArray("topics") ?: JSONArray())
             .put("state", stateOf(volLevel, sevLevel))
@@ -266,6 +268,24 @@ class Analyzer(
                     "평가가 갈리는 큰 갈래(연출, 분량, 전개 속도 등 내용을 드러내지 않는 기준)만 쓴다."
             )
         }
+        if (prefs.gentle) {
+            sb.append(
+                """
+
+[부드러운 표현]
+- 감정이 실린 단어(분노, 폭발, 난리, 박살, 혐오, 저격, 참사 등) 대신 담담한 단어(불만, 비판, 논쟁, 의견 차이)를 쓴다.
+- 비판의 구체적인 표현이나 모욕적인 주장 내용은 옮기지 않는다. 무엇에 대한 비판인지(주제)와 얼마나 많은지만 쓴다.
+- 부정적인 주제를 쓸 때, 실제로 있는 경우에만 반대 의견이나 진정시키는 의견도 함께 적는다. 없는 의견을 지어내지 않는다.
+- 분위기가 나쁘다는 사실 자체는 숨기지 않는다. 다만 읽는 사람을 몰아붙이지 않는 차분한 안내 말투로 쓴다.
+- goodNews에는 이 기간 갤에서 실제로 있었던 무난하거나 즐거운 이야기를 1~2개 짧게 쓴다 (없으면 빈 배열)."""
+            )
+            if (prefs.tone == "softer") sb.append(
+                """
+- 비판·비난의 대상이 개인(방송인, 특정 인물)이면 이름을 쓰지 않고 "한 방송인", "일부 인물"처럼 쓴다. target도 "방송인", "운영", "유저 간"처럼 범주로만 쓴다.
+- headline은 판단을 덜어낸 안내 문장으로 쓴다. 예: "운영 관련 불만이 많은 편이고, 정보글은 평소처럼 올라오는 중"
+- 각 topic의 summary는 2문장 이내로 짧게 쓴다."""
+            )
+        }
         val hidden = prefs.hiddenTopics
         if (hidden.isNotEmpty()) {
             sb.append(
@@ -288,6 +308,7 @@ class Analyzer(
   "infoTrend": "공략·정보글 동향 한 줄, 없으면 빈 문자열",
   "hostileTitles": [{"i": 제목 번호, "s": 2 또는 3}],
   "detailScores": [{"i": 제목 번호, "s": 0~3}],
+  "goodNews": ["무난하거나 즐거운 이야기 한 줄"],
   "hiddenCount": 정수
 }
 - topics는 비중 큰 순서로 최대 5개.

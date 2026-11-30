@@ -38,4 +38,14 @@
         <item>major</item>
         <item>mini</item>
     </string-array>
+    <string-array name="tone_names">
+        <item>기본 (담백하게)</item>
+        <item>부드럽게</item>
+        <item>아주 부드럽게 (비판 대상 이름도 가림)</item>
+    </string-array>
+    <string-array name="tone_values">
+        <item>normal</item>
+        <item>soft</item>
+        <item>softer</item>
+    </string-array>
 </resources>

@@ -13,6 +13,10 @@ class Prefs(context: Context) {
 
     val reportIntervalHours: Int get() = sp.getString(KEY_INTERVAL, "3")!!.toIntOrNull()?.coerceIn(1, 24) ?: 3
     val notifyMode: String get() = sp.getString(KEY_NOTIFY, "none")!!
+    /** 순화 강도: normal 기본 / soft 부드럽게 / softer 아주 부드럽게 */
+    val tone: String get() = sp.getString(KEY_TONE, "soft")!!
+    val gentle: Boolean get() = tone != "normal"
+
     val hideSpoiler: Boolean get() = sp.getBoolean(KEY_SPOILER, true)
     val hiddenTopics: List<String>
         get() = sp.getString(KEY_HIDDEN, "")!!.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
@@ -30,6 +34,7 @@ class Prefs(context: Context) {
         const val KEY_INTERVAL = "report_interval"
         const val KEY_NOTIFY = "notify_mode"
         const val KEY_SPOILER = "hide_spoiler"
+        const val KEY_TONE = "tone"
         const val KEY_HIDDEN = "hidden_topics"
         const val KEY_API_KEY = "api_key"
         const val KEY_MODEL = "model"

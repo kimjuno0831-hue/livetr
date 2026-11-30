@@ -26,6 +26,14 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:title="요약 내용">
+        <ListPreference
+            app:defaultValue="soft"
+            app:entries="@array/tone_names"
+            app:entryValues="@array/tone_values"
+            app:key="tone"
+            app:title="순화 정도"
+            app:useSimpleSummaryProvider="true" />
+
         <SwitchPreferenceCompat
             app:defaultValue="true"
             app:key="hide_spoiler"
