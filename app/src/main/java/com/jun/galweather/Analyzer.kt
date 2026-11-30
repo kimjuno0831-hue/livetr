@@ -67,7 +67,8 @@ class Analyzer(
         report.put("sampled", sample.size)
         val detailTargets = pickDetailTargets(all, if (hours <= 3) 8 else 12)
         val details = LinkedHashMap<Long, PostDetail>()
-        for (p in detailTargets) {
+        for ((i, p) in detailTargets.withIndex()) {
+            log("반응 많은 글 읽는 중 (${i + 1}/${detailTargets.size})")
             dc.fetchDetail(p.no)?.let { details[p.no] = it }
         }
         // 본문 받은 글은 반드시 제목 목록에 들어가게
@@ -89,7 +90,13 @@ class Analyzer(
         val errors = ArrayList<String>()
 
         // 기본 모델 → 예비 모델 순서로 시도. 모델마다: 본문 포함 → (거부되면) 제목만
+        val deadline = System.currentTimeMillis() + 4 * 60_000L // 요약 단계는 최대 4분
         models@ for (model in prefs.models) {
+            if (System.currentTimeMillis() > deadline) {
+                errors += "시간 초과로 남은 모델은 건너뜀"
+                break@models
+            }
+            log("요약 중 ($model)")
             val gemini = Gemini(prefs.apiKey, model)
             for ((n, prompt) in listOf(fullPrompt, titlesOnly).withIndex()) {
                 try {
@@ -100,7 +107,7 @@ class Analyzer(
                     errors += e.message.orEmpty()
                     break@models // 키 문제는 모델을 바꿔도 같다
                 } catch (e: GeminiBlockedException) {
-                    log("$model attempt $n blocked: ${e.message}")
+                    log("요약 중 ($model, 본문 빼고 다시)")
                     if (n == 1) errors += "'$model' 내용 거부 (${e.message})"
                     // 본문 빼고 같은 모델로 한 번 더
                 } catch (e: Exception) {

@@ -13,8 +13,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
 import com.google.android.material.button.MaterialButton
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -22,7 +20,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToInt
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), ManualRun.Listener {
 
     private lateinit var prefs: Prefs
     private lateinit var db: Db
@@ -47,14 +45,12 @@ class MainActivity : AppCompatActivity() {
             AlertDialog.Builder(this)
                 .setTitle("최근 몇 시간을 볼까?")
                 .setItems(arrayOf("최근 1시간", "최근 2시간", "최근 3시간")) { _, which ->
-                    CollectWorker.runNow(this, prefs.selectedGallery, hours[which])
-                    Toast.makeText(this, "확인 중… 1~2분 정도 걸려", Toast.LENGTH_SHORT).show()
+                    startManual(hours[which])
                 }
                 .show()
         }
         findViewById<Button>(R.id.refresh).setOnClickListener {
-            CollectWorker.runNow(this, prefs.selectedGallery)
-            Toast.makeText(this, "수집 중… 1~3분 정도 걸려", Toast.LENGTH_SHORT).show()
+            startManual(0)
         }
         findViewById<Button>(R.id.settings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
@@ -65,16 +61,38 @@ class MainActivity : AppCompatActivity() {
             render()
         }
 
-        WorkManager.getInstance(this).getWorkInfosForUniqueWorkLiveData(CollectWorker.NOW_WORK_NAME)
-            .observe(this) { infos ->
-                val running = infos.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
-                findViewById<Button>(R.id.refresh).apply {
-                    isEnabled = !running
-                    text = if (running) "수집 중…" else "지금 갱신"
-                }
-                findViewById<Button>(R.id.quick).isEnabled = !running
-                if (!running) { shownReportId = null; render() }
-            }
+    }
+
+    private var wasRunning = false
+
+    private fun startManual(quickHours: Int) {
+        if (!ManualRun.start(this, prefs.selectedGallery, quickHours)) {
+            Toast.makeText(this, "이미 확인 중이야", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ManualRun.addListener(this)
+    }
+
+    override fun onStop() {
+        ManualRun.removeListener(this)
+        super.onStop()
+    }
+
+    override fun onManualRunChanged(running: Boolean, stage: String) {
+        findViewById<Button>(R.id.refresh).apply {
+            isEnabled = !running
+            text = if (running) "수집 중…" else "지금 갱신"
+        }
+        findViewById<Button>(R.id.quick).isEnabled = !running
+        findViewById<TextView>(R.id.progress).apply {
+            visibility = if (running) View.VISIBLE else View.GONE
+            text = stage
+        }
+        if (wasRunning && !running) { shownReportId = null; detailOpen = false; render() }
+        wasRunning = running
     }
 
     override fun onResume() {
