@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory app:title="기본">
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:key="enabled"
+            app:summary="끄면 백그라운드 수집과 알림이 멈춰 ('지금 갱신'은 계속 쓸 수 있음)"
+            app:title="자동 수집" />
+
+        <ListPreference
+            app:defaultValue="3"
+            app:entries="@array/interval_names"
+            app:entryValues="@array/interval_values"
+            app:key="report_interval"
+            app:title="요약 주기"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="none"
+            app:entries="@array/notify_names"
+            app:entryValues="@array/notify_values"
+            app:key="notify_mode"
+            app:title="푸시 알림"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="요약 내용">
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:key="hide_spoiler"
+            app:summary="신규 스토리 내용은 빼고 반응만 알려줘"
+            app:title="스토리 스포일러 가리기" />
+
+        <EditTextPreference
+            app:defaultValue=""
+            app:key="hidden_topics"
+            app:title="숨길 주제" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="갤러리">
+        <EditTextPreference
+            app:defaultValue="lobotomycorporation"
+            app:key="gallery_id"
+            app:title="갤러리 ID"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="mgallery"
+            app:entries="@array/gtype_names"
+            app:entryValues="@array/gtype_values"
+            app:key="gallery_type"
+            app:title="갤러리 종류"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="제미나이">
+        <EditTextPreference
+            app:key="api_key"
+            app:title="API 키" />
+
+        <Preference
+            app:key="api_help"
+            app:summary="Google AI Studio 열기"
+            app:title="API 키 발급받기" />
+
+        <EditTextPreference
+            app:defaultValue="gemini-flash-latest"
+            app:key="model"
+            app:title="모델 이름"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="안정성">
+        <Preference
+            app:key="battery"
+            app:title="배터리 최적화 예외" />
+    </PreferenceCategory>
+</PreferenceScreen>

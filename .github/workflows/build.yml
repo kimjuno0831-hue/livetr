@@ -1,0 +1,41 @@
+name: Build GalWeather APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [galweather]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: 1 Get code
+        uses: actions/checkout@v4
+
+      - name: 2 Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: 3 Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: 4 Build the app
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: 5 Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eux
+          cp app/build/outputs/apk/debug/app-debug.apk GalWeather.apk
+          gh release delete galweather-latest --yes --cleanup-tag || true
+          gh release create galweather-latest GalWeather.apk --target "${GITHUB_SHA}" --title "갤 날씨 latest build" --notes "auto build ${{ github.run_number }}" --prerelease

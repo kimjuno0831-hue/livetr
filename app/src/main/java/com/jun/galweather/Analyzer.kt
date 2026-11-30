@@ -1,0 +1,321 @@
+package com.jun.galweather
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * 한 기간의 리포트를 만든다.
+ *  - 양(활동량): 글 속도를 평소 수준과 비교 (LLM 없이 계산)
+ *  - 수위(적대도): LLM이 글마다 매긴 비난 강도로 계산
+ *  - 요약: LLM이 순화된 표현으로 작성, 원문 인용 없음
+ */
+class Analyzer(
+    private val prefs: Prefs,
+    private val db: Db,
+    private val dc: DcClient,
+    private val log: (String) -> Unit = {}
+) {
+    private val gallery = "${prefs.galleryType}/${prefs.galleryId}"
+
+    fun buildReport(startMs: Long, endMs: Long): JSONObject {
+        val all = db.postsBetween(gallery, startMs, endMs).filter { !it.head.contains("공지") }
+        val report = JSONObject()
+            .put("start", startMs).put("end", endMs).put("created", System.currentTimeMillis())
+            .put("gallery", prefs.galleryId)
+
+        // ---------- 양 ----------
+        // 설치 직후처럼 수집 기록이 기간보다 짧으면, 실제로 수집한 구간 길이로 나눈다
+        val effectiveStart = if (prefs.coverageStart > startMs) prefs.coverageStart else startMs
+        val hours = max(1.0, (endMs - effectiveStart) / Db.HOUR.toDouble())
+        val rate = all.size / hours
+        val commentSum = all.sumOf { it.replies }
+        val baseRate = baselineRate(startMs)
+        val volRatio = if (baseRate > 0) rate / baseRate else -1.0
+        val volLevel = when {
+            volRatio < 0 -> -1
+            volRatio < 0.7 -> 0
+            volRatio < 1.6 -> 1
+            volRatio < 2.5 -> 2
+            else -> 3
+        }
+        report.put("postCount", all.size).put("commentSum", commentSum)
+            .put("rate", rate).put("baseRate", baseRate).put("volRatio", volRatio).put("volLevel", volLevel)
+
+        // ---------- 도배 쏠림 (사실 그대로 표시) ----------
+        if (all.size >= 30) {
+            val byUser = all.groupingBy { it.uid.ifEmpty { it.writer } }.eachCount().values.sortedDescending()
+            val top3 = byUser.take(3).sum() * 100.0 / all.size
+            if (top3 >= 30) report.put("concentration", "작성자 상위 3명이 글의 ${top3.roundToInt()}%를 차지")
+        }
+
+        if (all.isEmpty()) {
+            report.put("llmOk", false).put("llmError", "이 기간에 수집된 글이 없음")
+            report.put("sev", -1.0).put("sevLevel", -1)
+            report.put("state", stateOf(volLevel, -1))
+            return report
+        }
+
+        // ---------- LLM에 넘길 표본 ----------
+        val sample = sampleTitles(all, 500)
+        report.put("sampled", sample.size)
+        val detailTargets = pickDetailTargets(all, if (hours <= 3) 8 else 12)
+        val details = LinkedHashMap<Long, PostDetail>()
+        for (p in detailTargets) {
+            dc.fetchDetail(p.no)?.let { details[p.no] = it }
+        }
+        // 본문 받은 글은 반드시 제목 목록에 들어가게
+        val titleList = (sample + detailTargets.filter { d -> sample.none { it.no == d.no } })
+        val indexOf = HashMap<Long, Int>()
+        titleList.forEachIndexed { i, p -> indexOf[p.no] = i + 1 }
+
+        if (prefs.apiKey.isEmpty()) {
+            report.put("llmOk", false).put("llmError", "설정에서 제미나이 API 키를 넣어줘")
+            report.put("sev", -1.0).put("sevLevel", -1).put("state", stateOf(volLevel, -1))
+            return report
+        }
+
+        val gemini = Gemini(prefs.apiKey, prefs.model)
+        val system = systemPrompt()
+        var llm: JSONObject? = null
+        var err = ""
+        val attempts = listOf(
+            buildUserPrompt(startMs, endMs, titleList, indexOf, details),
+            buildUserPrompt(startMs, endMs, titleList, indexOf, emptyMap()) // 차단 시: 본문 없이 재시도
+        )
+        loop@ for ((n, prompt) in attempts.withIndex()) {
+            for (retry in 0..1) {
+                try {
+                    llm = gemini.generateJson(system, prompt)
+                    break@loop
+                } catch (e: GeminiRateLimitException) {
+                    err = e.message.orEmpty()
+                    if (retry == 0) Thread.sleep(45_000) else break@loop
+                } catch (e: GeminiBlockedException) {
+                    err = "제미나이가 내용을 거부함 (${e.message})"
+                    log("attempt $n blocked: ${e.message}")
+                    continue@loop
+                } catch (e: Exception) {
+                    err = e.message ?: e.javaClass.simpleName
+                    break@loop
+                }
+            }
+        }
+
+        if (llm == null) {
+            // 요약 실패: 원문을 대신 보여주지 않고, 양 지표만 남긴다
+            report.put("llmOk", false).put("llmError", err.ifEmpty { "요약 실패" })
+            report.put("sev", -1.0).put("sevLevel", -1).put("state", stateOf(volLevel, -1))
+            return report
+        }
+
+        // ---------- 수위 ----------
+        val n = titleList.size
+        var n2 = 0; var n3 = 0
+        llm.optJSONArray("hostileTitles")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val idx = o.optInt("i", -1)
+                if (idx < 1 || idx > n) continue
+                when (o.optInt("s")) { 2 -> n2++; 3 -> n3++ }
+            }
+        }
+        val titleHostile = (n2 + n3) * 100.0 / n
+        val titleSevere = n3 * 100.0 / n
+        var detailAvg = -1.0
+        llm.optJSONArray("detailScores")?.let { arr ->
+            val scores = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optInt("s", -1) }
+                .filter { it in 0..3 }
+            if (scores.isNotEmpty()) detailAvg = scores.average()
+        }
+        // 적대도 0~100: 제목 비난 비율(심한 것은 가중) + 인기글 본문·댓글의 평균 강도
+        val titlePart = (titleHostile + titleSevere).coerceAtMost(100.0)
+        val sev = if (detailAvg >= 0) 0.6 * titlePart + 0.4 * (detailAvg / 3.0 * 100) else titlePart
+        val baseSev = baselineSeverity()
+        val sevLevel = severityLevel(sev, baseSev)
+        report.put("sev", sev).put("baseSev", baseSev).put("sevLevel", sevLevel)
+            .put("hostilePct", titleHostile).put("severePct", titleSevere)
+
+        // ---------- 요약 ----------
+        report.put("llmOk", true)
+            .put("headline", llm.optString("headline"))
+            .put("mood", llm.optString("mood"))
+            .put("infoTrend", llm.optString("infoTrend"))
+            .put("hiddenCount", llm.optInt("hiddenCount", 0))
+            .put("topics", llm.optJSONArray("topics") ?: JSONArray())
+            .put("state", stateOf(volLevel, sevLevel))
+        return report
+    }
+
+    // ---------------- 평소 수준 ----------------
+
+    /** 지난 7일 시간당 글 수의 중앙값. 수집 기록이 24시간 미만이면 -1 (측정 중) */
+    private fun baselineRate(windowStart: Long): Double {
+        val from = max(prefs.coverageStart, windowStart - 7 * Db.DAY)
+        if (prefs.coverageStart == 0L || windowStart - from < Db.DAY) return -1.0
+        val counts = db.hourlyCounts(gallery, from, windowStart).values.filter { it > 0 }.sorted()
+        if (counts.size < 12) return -1.0
+        return counts[counts.size / 2].toDouble()
+    }
+
+    /** 최근 리포트들의 적대도 중앙값. 3개 미만이면 -1 */
+    private fun baselineSeverity(): Double {
+        val values = db.recentReports(gallery, 20).mapNotNull {
+            try { JSONObject(it.second).optDouble("sev", -1.0) } catch (e: Exception) { null }
+        }.filter { it >= 0 }.sorted()
+        if (values.size < 3) return -1.0
+        return values[values.size / 2]
+    }
+
+    private fun severityLevel(sev: Double, base: Double): Int {
+        if (base < 0) return when {
+            sev < 10 -> 0; sev < 20 -> 1; sev < 35 -> 2; else -> 3
+        }
+        val high = maxOf(base * 1.6, base + 8, 15.0)
+        val veryHigh = maxOf(base * 2.3, base + 18, 28.0)
+        return when {
+            sev >= veryHigh -> 3
+            sev >= high -> 2
+            sev <= base * 0.8 -> 0
+            else -> 1
+        }
+    }
+
+    // ---------------- 표본 ----------------
+
+    private fun score(p: Post) = p.reco * 3 + p.replies + if (p.isConcept) 30 else 0
+
+    /** 반응 많은 글 절반 + 나머지 무작위. 한 사람이 표본을 도배하지 않게 1인당 8개 제한 */
+    private fun sampleTitles(all: List<Post>, limit: Int): List<Post> {
+        val perUser = HashMap<String, Int>()
+        fun ok(p: Post): Boolean {
+            val k = p.uid.ifEmpty { p.writer }
+            val c = perUser.getOrDefault(k, 0)
+            if (c >= 8) return false
+            perUser[k] = c + 1
+            return true
+        }
+        val picked = LinkedHashMap<Long, Post>()
+        for (p in all.sortedByDescending { score(it) }) {
+            if (picked.size >= limit / 2) break
+            if (ok(p)) picked[p.no] = p
+        }
+        for (p in all.shuffled()) {
+            if (picked.size >= limit) break
+            if (!picked.containsKey(p.no) && ok(p)) picked[p.no] = p
+        }
+        return picked.values.sortedBy { it.no }
+    }
+
+    private fun pickDetailTargets(all: List<Post>, count: Int): List<Post> =
+        all.filter { it.reco > 0 || it.replies > 0 || it.isConcept }
+            .sortedByDescending { score(it) }
+            .take(count)
+
+    // ---------------- 프롬프트 ----------------
+
+    private fun systemPrompt(): String {
+        val sb = StringBuilder()
+        sb.append(
+            """
+너는 디시인사이드 마이너 갤러리의 여론을 정리해 주는 분석가야. 이 요약을 보는 사람은 갤 분위기를 알고 싶지만,
+불타는 이슈의 원문을 직접 보다가 정신적으로 지치는 것을 피하려고 이 요약을 본다.
+
+[규칙]
+1. 사실을 왜곡하지 않는다. 분위기가 나쁘면 나쁘다고 분명히 말한다. 비난의 비율이나 강도를 줄이거나 부풀리지 않는다.
+   다만 표현은 차분하고 중립적인 서술로 한다.
+2. 원문을 직접 인용하지 않는다. 욕설, 비속어, 조롱, 비하, 혐오 표현은 절대 옮기지 않는다.
+   "~에 대한 불만이 많음", "~를 비판하는 의견" 같은 식으로 서술한다.
+3. 개별 갤러(닉네임, 고정닉, IP)는 언급하지 않는다. 개발사·운영사·공식 인물은 언급해도 된다.
+4. 디시 특유의 거친 말투(습관적 욕설, 밈, 과장)는 그 자체로 적대로 보지 않는다.
+   특정 대상(개발사/운영, 다른 유저나 집단, 갤 내부 상대)을 실제로 공격·비난·조롱하는지로 판단한다.
+5. 커뮤니티 은어나 밈은 직역하지 말고 뜻이 바로 통하게 풀어서 쓴다.
+6. 한국어로, 짧고 읽기 편하게 쓴다.
+
+[적대도 기준]
+0 = 없음, 1 = 가벼운 불만·투덜거림, 2 = 대상이 분명한 비난·공격, 3 = 심한 욕설을 동반한 공격·조롱·혐오
+""".trimIndent()
+        )
+        if (prefs.hideSpoiler) {
+            sb.append(
+                "\n\n[스포일러 금지]\n게임 스토리·설정 스포일러를 쓰지 않는다. 신규 스토리 전개, 인물의 생사·정체·반전, " +
+                    "새로 밝혀진 설정 등은 언급하지 않는다. \"신규 스토리에 대한 반응\" 수준으로만, 호평/혹평의 정도와 " +
+                    "평가가 갈리는 큰 갈래(연출, 분량, 전개 속도 등 내용을 드러내지 않는 기준)만 쓴다."
+            )
+        }
+        val hidden = prefs.hiddenTopics
+        if (hidden.isNotEmpty()) {
+            sb.append(
+                "\n\n[제외 주제]\n다음 주제는 headline, topics, infoTrend 어디에도 언급하지 않는다: " +
+                    hidden.joinToString(", ") +
+                    "\n관련 글이 몇 개였는지만 hiddenCount에 센다. (적대도 채점은 평소대로 한다)"
+            )
+        }
+        sb.append(
+            """
+
+[출력 형식] 아래 JSON 하나만 출력한다.
+{
+  "headline": "지금 분위기를 한 문장으로 (50자 이내)",
+  "mood": "긍정적 | 대체로 긍정적 | 중립 | 엇갈림 | 대체로 부정적 | 부정적 중 하나",
+  "topics": [
+    {"title": "주제 이름", "summary": "2~3문장 중립 요약", "share": 전체 글 중 대략적인 비중(정수 %),
+     "tone": "긍정 | 중립 | 부정 | 엇갈림", "target": "비난 대상이 있으면 짧게, 없으면 빈 문자열"}
+  ],
+  "infoTrend": "공략·정보글 동향 한 줄, 없으면 빈 문자열",
+  "hostileTitles": [{"i": 제목 번호, "s": 2 또는 3}],
+  "detailScores": [{"i": 제목 번호, "s": 0~3}],
+  "hiddenCount": 정수
+}
+- topics는 비중 큰 순서로 최대 5개.
+- hostileTitles에는 제목 목록 중 적대도 2 이상인 것만 넣는다.
+- detailScores에는 본문이 제공된 글 전부의 적대도(본문+댓글 기준)를 넣는다.
+""".trimEnd()
+        )
+        return sb.toString()
+    }
+
+    private fun buildUserPrompt(
+        startMs: Long, endMs: Long, titles: List<Post>, indexOf: Map<Long, Int>, details: Map<Long, PostDetail>
+    ): String {
+        val f = SimpleDateFormat("M/d HH:mm", Locale.KOREA).apply { timeZone = TimeZone.getTimeZone("Asia/Seoul") }
+        val sb = StringBuilder()
+        sb.append("기간: ${f.format(startMs)} ~ ${f.format(endMs)} (한국 시간)\n")
+        sb.append("제목 목록 (형식: 번호|말머리|제목|추천|댓글수):\n")
+        for (p in titles) {
+            sb.append(indexOf[p.no]).append('|').append(p.head).append('|')
+                .append(p.title.replace('|', '/').take(80)).append('|')
+                .append(p.reco).append('|').append(p.replies).append('\n')
+        }
+        if (details.isNotEmpty()) {
+            sb.append("\n반응 많은 글의 본문과 댓글 일부:\n")
+            for ((no, d) in details) {
+                sb.append("\n[제목 번호 ${indexOf[no]}]\n본문: ").append(d.body.ifEmpty { "(이미지 위주, 텍스트 없음)" }).append('\n')
+                if (d.comments.isNotEmpty()) {
+                    sb.append("댓글:\n")
+                    d.comments.forEach { sb.append("- ").append(it).append('\n') }
+                }
+            }
+        }
+        return sb.toString()
+    }
+
+    companion object {
+        /** calm 평온 / lively 떠들썩 / tense 험악 / burning 불탐 / unknown */
+        fun stateOf(volLevel: Int, sevLevel: Int): String {
+            if (sevLevel < 0) return "unknown"
+            val volHigh = volLevel >= 2
+            val sevHigh = sevLevel >= 2
+            return when {
+                volHigh && sevHigh -> "burning"
+                sevHigh -> "tense"
+                volHigh -> "lively"
+                else -> "calm"
+            }
+        }
+    }
+}

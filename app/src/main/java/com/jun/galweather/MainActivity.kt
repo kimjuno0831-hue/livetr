@@ -1,0 +1,253 @@
+package com.jun.galweather
+
+import android.Manifest
+import android.content.Intent
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Bundle
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.roundToInt
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var prefs: Prefs
+    private lateinit var db: Db
+    private var shownReportId: Long? = null // null = 최신
+    private var detailOpen = false
+
+    private val fmt = SimpleDateFormat("M/d HH:mm", Locale.KOREA).apply { timeZone = TimeZone.getTimeZone("Asia/Seoul") }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+        prefs = Prefs(this)
+        db = Db(this)
+
+        if (Build.VERSION.SDK_INT >= 33 && prefs.notifyMode != "none") {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+
+        findViewById<Button>(R.id.refresh).setOnClickListener {
+            CollectWorker.runNow(this)
+            Toast.makeText(this, "수집 중… 1~3분 정도 걸려", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<Button>(R.id.settings).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        findViewById<Button>(R.id.history).setOnClickListener { showHistory() }
+        findViewById<Button>(R.id.detailToggle).setOnClickListener {
+            detailOpen = !detailOpen
+            render()
+        }
+
+        WorkManager.getInstance(this).getWorkInfosForUniqueWorkLiveData(CollectWorker.NOW_WORK_NAME)
+            .observe(this) { infos ->
+                val running = infos.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
+                findViewById<Button>(R.id.refresh).apply {
+                    isEnabled = !running
+                    text = if (running) "수집 중…" else "지금 갱신"
+                }
+                if (!running) { shownReportId = null; render() }
+            }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        render()
+    }
+
+    private val galleryKey get() = "${prefs.galleryType}/${prefs.galleryId}"
+
+    private fun render() {
+        findViewById<TextView>(R.id.galleryName).text = "${prefs.galleryId} 갤러리"
+        val reports = db.recentReports(galleryKey, 200)
+        val entry = if (shownReportId == null) reports.firstOrNull() else reports.firstOrNull { it.first == shownReportId }
+        renderStatus()
+
+        val stateLabel = findViewById<TextView>(R.id.stateLabel)
+        val headline = findViewById<TextView>(R.id.headline)
+        if (entry == null) {
+            setCardColor("unknown")
+            stateLabel.text = "아직 요약 없음"
+            findViewById<TextView>(R.id.period).text = ""
+            findViewById<TextView>(R.id.volLine).text = "설정에서 API 키를 넣고 '지금 갱신'을 눌러줘"
+            findViewById<TextView>(R.id.sevLine).text = ""
+            headline.text = ""
+            findViewById<TextView>(R.id.mood).text = ""
+            findViewById<View>(R.id.detailToggle).visibility = View.GONE
+            findViewById<View>(R.id.detailBox).visibility = View.GONE
+            findViewById<View>(R.id.errorText).visibility = View.GONE
+            return
+        }
+        val r = JSONObject(entry.second)
+        val state = r.optString("state", "unknown")
+        setCardColor(state)
+        stateLabel.text = stateName(state)
+        val old = shownReportId != null
+        findViewById<TextView>(R.id.period).text =
+            "${fmt.format(r.optLong("start"))} ~ ${fmt.format(r.optLong("end"))}" + if (old) "  (지난 요약)" else ""
+
+        // 양
+        val volLevel = r.optInt("volLevel", -1)
+        val rate = r.optDouble("rate", 0.0)
+        val ratio = r.optDouble("volRatio", -1.0)
+        findViewById<TextView>(R.id.volLine).text = buildString {
+            append("활동량  ").append(volName(volLevel))
+            append(" · 시간당 글 ${rate.roundToInt()}개")
+            if (ratio > 0) append(" (평소의 ${"%.1f".format(ratio)}배)")
+        }
+        // 수위
+        val sevLevel = r.optInt("sevLevel", -1)
+        val sev = r.optDouble("sev", -1.0)
+        val baseSev = r.optDouble("baseSev", -1.0)
+        findViewById<TextView>(R.id.sevLine).text = buildString {
+            append("적대도  ").append(sevName(sevLevel))
+            if (sev >= 0) {
+                append(" · ${sev.roundToInt()}/100")
+                if (baseSev >= 0) append(" (평소 ${baseSev.roundToInt()})") else append(" (평소 수준 측정 중)")
+            }
+        }
+        findViewById<TextView>(R.id.concentration).apply {
+            val c = r.optString("concentration")
+            visibility = if (c.isEmpty()) View.GONE else View.VISIBLE
+            text = c
+        }
+
+        val ok = r.optBoolean("llmOk")
+        headline.text = if (ok) r.optString("headline") else "이번 회차는 요약을 만들지 못했어"
+        findViewById<TextView>(R.id.mood).text = if (ok) "전체 분위기: ${r.optString("mood")}" else ""
+        findViewById<TextView>(R.id.errorText).apply {
+            val e = r.optString("llmError")
+            visibility = if (!ok && e.isNotEmpty()) View.VISIBLE else View.GONE
+            text = e
+        }
+
+        val toggle = findViewById<Button>(R.id.detailToggle)
+        toggle.visibility = if (ok) View.VISIBLE else View.GONE
+        toggle.text = if (detailOpen) "접기" else "자세히 보기"
+        val box = findViewById<LinearLayout>(R.id.detailBox)
+        box.visibility = if (ok && detailOpen) View.VISIBLE else View.GONE
+        box.removeAllViews()
+        if (ok && detailOpen) fillDetails(box, r)
+    }
+
+    private fun fillDetails(box: LinearLayout, r: JSONObject) {
+        val topics = r.optJSONArray("topics")
+        if (topics != null) for (i in 0 until topics.length()) {
+            val t = topics.optJSONObject(i) ?: continue
+            val head = buildString {
+                append(t.optString("title"))
+                val share = t.optInt("share", -1)
+                if (share > 0) append("  ·  약 $share%")
+                val tone = t.optString("tone")
+                if (tone.isNotEmpty()) append("  ·  $tone")
+            }
+            box.addView(text(head, 16f, bold = true, top = 18))
+            box.addView(text(t.optString("summary"), 14f, top = 4))
+            val target = t.optString("target")
+            if (target.isNotEmpty()) box.addView(text("비판 대상: $target", 13f, secondary = true, top = 2))
+        }
+        val info = r.optString("infoTrend")
+        if (info.isNotEmpty()) {
+            box.addView(text("공략·정보글", 16f, bold = true, top = 18))
+            box.addView(text(info, 14f, top = 4))
+        }
+        val hidden = r.optInt("hiddenCount", 0)
+        if (hidden > 0) box.addView(text("제외한 주제 관련 글 ${hidden}개는 요약에서 뺐어", 13f, secondary = true, top = 18))
+        val sampled = r.optInt("sampled", 0)
+        val total = r.optInt("postCount", 0)
+        box.addView(
+            text(
+                "분석: 글 ${total}개 중 제목 ${sampled}개, 반응 많은 글은 본문·댓글까지 · 적대 표현 제목 비율 " +
+                    "${r.optDouble("hostilePct", 0.0).roundToInt()}%",
+                12f, secondary = true, top = 14
+            )
+        )
+    }
+
+    private fun text(s: String, size: Float, bold: Boolean = false, secondary: Boolean = false, top: Int = 0) =
+        TextView(this).apply {
+            text = s
+            textSize = size
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            if (secondary) setTextColor(0xFF777777.toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (top * resources.displayMetrics.density).toInt() }
+        }
+
+    private fun renderStatus() {
+        val sb = StringBuilder()
+        if (!prefs.enabled) sb.append("자동 수집 꺼짐 · ")
+        val lc = prefs.lastCollectAt
+        sb.append(if (lc > 0) "마지막 수집 ${fmt.format(lc)}" else "아직 수집 전")
+        sb.append(" · 요약 주기 ${prefs.reportIntervalHours}시간")
+        if (prefs.lastError.isNotEmpty() && shownReportId == null) sb.append("\n최근 오류: ").append(prefs.lastError)
+        findViewById<TextView>(R.id.status).text = sb
+    }
+
+    private fun showHistory() {
+        val reports = db.recentReports(galleryKey, 200)
+        if (reports.isEmpty()) {
+            Toast.makeText(this, "지난 요약이 없어", Toast.LENGTH_SHORT).show(); return
+        }
+        val labels = reports.map { (_, json) ->
+            val r = JSONObject(json)
+            "${fmt.format(r.optLong("start"))} ~ ${fmt.format(r.optLong("end"))}   ${stateName(r.optString("state"))}"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("지난 요약 (최근 2주)")
+            .setItems(labels) { _, which ->
+                shownReportId = if (which == 0) null else reports[which].first
+                detailOpen = false
+                render()
+            }
+            .show()
+    }
+
+    private fun setCardColor(state: String) {
+        val color = when (state) {
+            "calm" -> 0xFF5B9A78
+            "lively" -> 0xFF4F7DB3
+            "tense" -> 0xFFC2803A
+            "burning" -> 0xFFB5524B
+            else -> 0xFF8A8F98
+        }.toInt()
+        val bg = GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = 18 * resources.displayMetrics.density
+        }
+        findViewById<View>(R.id.stateCard).background = bg
+    }
+
+    companion object {
+        fun stateName(s: String) = when (s) {
+            "calm" -> "평온"
+            "lively" -> "떠들썩 (분위기는 괜찮음)"
+            "tense" -> "조용하지만 험악함"
+            "burning" -> "불탐"
+            else -> "판단 보류"
+        }
+
+        fun volName(l: Int) = when (l) {
+            0 -> "적음"; 1 -> "보통"; 2 -> "많음"; 3 -> "매우 많음"; else -> "평소 수준 측정 중"
+        }
+
+        fun sevName(l: Int) = when (l) {
+            0 -> "낮음"; 1 -> "보통"; 2 -> "높음"; 3 -> "매우 높음"; else -> "측정 못 함"
+        }
+    }
+}
