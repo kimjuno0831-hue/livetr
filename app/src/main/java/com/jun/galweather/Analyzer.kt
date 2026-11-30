@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -124,32 +125,63 @@ class Analyzer(
             return report
         }
 
-        // ---------- 수위 ----------
-        val n = titleList.size
-        var n2 = 0; var n3 = 0
+        // ---------- 수위 (v2) ----------
+        // 1) 제목: 글마다 반응(추천·댓글)으로 가중. 가벼운 불만(1)도 일부 반영
+        val byIndex = HashMap<Int, Post>()
+        titleList.forEachIndexed { i, p -> byIndex[i + 1] = p }
+        val titleScore = HashMap<Int, Int>()
         llm.optJSONArray("hostileTitles")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val idx = o.optInt("i", -1)
-                if (idx < 1 || idx > n) continue
-                when (o.optInt("s")) { 2 -> n2++; 3 -> n3++ }
+                val sc = o.optInt("s", 0)
+                if (byIndex.containsKey(idx) && sc in 1..3) titleScore[idx] = sc
             }
         }
-        val titleHostile = (n2 + n3) * 100.0 / n
-        val titleSevere = n3 * 100.0 / n
-        var detailAvg = -1.0
-        llm.optJSONArray("detailScores")?.let { arr ->
-            val scores = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optInt("s", -1) }
-                .filter { it in 0..3 }
-            if (scores.isNotEmpty()) detailAvg = scores.average()
+        fun weight(p: Post) = 1.0 + minOf(p.reco + p.replies, 200)
+        fun value(sc: Int) = when (sc) { 1 -> 0.35; 2 -> 0.75; 3 -> 1.0; else -> 0.0 }
+        var wSum = 0.0; var vSum = 0.0; var hostileCount = 0
+        for ((idx, p) in byIndex) {
+            val w = weight(p)
+            val sc = titleScore[idx] ?: 0
+            wSum += w; vSum += w * value(sc)
+            if (sc >= 2) hostileCount++
         }
-        // 적대도 0~100: 제목 비난 비율(심한 것은 가중) + 인기글 본문·댓글의 평균 강도
-        val titlePart = (titleHostile + titleSevere).coerceAtMost(100.0)
-        val sev = if (detailAvg >= 0) 0.6 * titlePart + 0.4 * (detailAvg / 3.0 * 100) else titlePart
+        val titlePart = if (wSum > 0) vSum / wSum else 0.0
+
+        // 2) 인기글 본문 강도, 3) 인기글 댓글 중 비난 비율 (댓글 수로 가중)
+        var bodySum = 0.0; var bodyN = 0
+        var cSum = 0.0; var cW = 0.0
+        llm.optJSONArray("detailScores")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val p = byIndex[o.optInt("i", -1)] ?: continue
+                val sc = o.optInt("s", -1)
+                if (sc in 0..3) { bodySum += sc / 3.0; bodyN++ }
+                val c = o.optInt("c", -1)
+                if (c in 0..100) {
+                    val w = 1.0 + minOf(p.replies, 300)
+                    cSum += w * c / 100.0; cW += w
+                }
+            }
+        }
+        val bodyPart = if (bodyN > 0) bodySum / bodyN else -1.0
+        val commentPart = if (cW > 0) cSum / cW else -1.0
+
+        // 있는 것만으로 가중 평균
+        var raw = 0.0; var rawW = 0.0
+        raw += 0.40 * titlePart; rawW += 0.40
+        if (bodyPart >= 0) { raw += 0.25 * bodyPart; rawW += 0.25 }
+        if (commentPart >= 0) { raw += 0.35 * commentPart; rawW += 0.35 }
+        raw /= rawW
+        // 눈금: 평소 20~30, 크게 불타면 60~80 정도가 나오게 완만한 곡선으로 변환
+        val k = 2.5
+        val sev = (100 * (1 - exp(-k * raw)) / (1 - exp(-k))).coerceIn(0.0, 100.0)
         val baseSev = baselineSeverity()
         val sevLevel = severityLevel(sev, baseSev)
-        report.put("sev", sev).put("baseSev", baseSev).put("sevLevel", sevLevel)
-            .put("hostilePct", titleHostile).put("severePct", titleSevere)
+        report.put("sev", sev).put("baseSev", baseSev).put("sevLevel", sevLevel).put("sevVersion", 2)
+            .put("hostilePct", hostileCount * 100.0 / titleList.size)
+            .put("titlePart", titlePart * 100).put("bodyPart", bodyPart * 100).put("commentPart", commentPart * 100)
 
         // ---------- 요약 ----------
         report.put("llmOk", true).put("model", usedModel)
@@ -196,7 +228,8 @@ class Analyzer(
         val values = db.recentReports(gallery, 20).mapNotNull {
             try {
                 val o = JSONObject(it.second)
-                if (o.optBoolean("quick")) null else o.optDouble("sev", -1.0) // 빠른 확인은 기준에서 제외
+                // 빠른 확인과 예전 계산식(v1) 점수는 기준에서 제외
+                if (o.optBoolean("quick") || o.optInt("sevVersion", 1) < 2) null else o.optDouble("sev", -1.0)
             } catch (e: Exception) { null }
         }.filter { it >= 0 }.sorted()
         if (values.size < 3) return -1.0
@@ -205,10 +238,10 @@ class Analyzer(
 
     private fun severityLevel(sev: Double, base: Double): Int {
         if (base < 0) return when {
-            sev < 10 -> 0; sev < 20 -> 1; sev < 35 -> 2; else -> 3
+            sev < 25 -> 0; sev < 40 -> 1; sev < 55 -> 2; else -> 3
         }
-        val high = maxOf(base * 1.6, base + 8, 15.0)
-        val veryHigh = maxOf(base * 2.3, base + 18, 28.0)
+        val high = maxOf(base * 1.4, base + 12, 40.0)
+        val veryHigh = maxOf(base * 1.8, base + 25, 55.0)
         return when {
             sev >= veryHigh -> 3
             sev >= high -> 2
@@ -318,14 +351,14 @@ class Analyzer(
      "tone": "긍정 | 중립 | 부정 | 엇갈림", "target": "비난 대상이 있으면 짧게, 없으면 빈 문자열"}
   ],
   "infoTrend": "공략·정보글 동향 한 줄, 없으면 빈 문자열",
-  "hostileTitles": [{"i": 제목 번호, "s": 2 또는 3}],
-  "detailScores": [{"i": 제목 번호, "s": 0~3}],
+  "hostileTitles": [{"i": 제목 번호, "s": 1~3}],
+  "detailScores": [{"i": 제목 번호, "s": 0~3, "c": 0~100}],
   "goodNews": ["무난하거나 즐거운 이야기 한 줄"],
   "hiddenCount": 정수
 }
 - topics는 비중 큰 순서로 최대 5개.
-- hostileTitles에는 제목 목록 중 적대도 2 이상인 것만 넣는다.
-- detailScores에는 본문이 제공된 글 전부의 적대도(본문+댓글 기준)를 넣는다.
+- hostileTitles에는 제목 목록 중 적대도 1 이상인 것을 빠짐없이 넣는다. 제목 하나하나 확인해서 누락하지 않는다.
+- detailScores에는 본문이 제공된 글 전부를 넣는다. s는 본문 자체의 적대도, c는 제공된 댓글 중 적대도 2 이상(대상이 분명한 비난·공격)인 댓글의 비율(%)이다. 댓글이 없으면 c는 -1.
 """.trimEnd()
         )
         return sb.toString()

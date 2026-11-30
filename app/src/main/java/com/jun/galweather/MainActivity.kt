@@ -243,8 +243,13 @@ class MainActivity : AppCompatActivity(), ManualRun.Listener {
         box.addView(
             text(
                 (r.optString("model").let { if (it.isEmpty()) "" else "요약 모델: $it\n" }) +
-                "분석: 글 ${total}개 중 제목 ${sampled}개, 반응 많은 글은 본문·댓글까지 · 적대 표현 제목 비율 " +
-                    "${r.optDouble("hostilePct", 0.0).roundToInt()}%",
+                "분석: 글 ${total}개 중 제목 ${sampled}개, 반응 많은 글은 본문·댓글까지" +
+                    (if (r.optInt("sevVersion", 1) >= 2) {
+                        val c = r.optDouble("commentPart", -1.0)
+                        "\n세부: 제목 ${r.optDouble("titlePart", 0.0).roundToInt()} · 인기글 본문 " +
+                            "${r.optDouble("bodyPart", -1.0).let { if (it < 0) "-" else it.roundToInt().toString() }} · " +
+                            "인기글 댓글 중 비난 ${if (c < 0) "-" else "${c.roundToInt()}%"}"
+                    } else ""),
                 12f, secondary = true, top = 14
             )
         )
