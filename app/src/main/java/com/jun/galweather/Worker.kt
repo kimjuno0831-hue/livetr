@@ -36,12 +36,13 @@ class CollectWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         val forceKey = inputData.getString(KEY_FORCE)
         val targets = if (forceKey != null) listOfNotNull(Galleries.byKey(forceKey)) else prefs.enabledGalleries
         val db = Db(applicationContext)
-        for (g in targets) runGallery(prefs, db, g, force = forceKey != null)
+        val quickHours = inputData.getInt(KEY_QUICK_HOURS, 0)
+        for (g in targets) runGallery(prefs, db, g, force = forceKey != null, quickHours = quickHours)
         db.cleanup(System.currentTimeMillis())
         Result.success()
     }
 
-    private fun runGallery(prefs: Prefs, db: Db, g: Gallery, force: Boolean) {
+    private fun runGallery(prefs: Prefs, db: Db, g: Gallery, force: Boolean, quickHours: Int = 0) {
         val st = prefs.state(g)
         val dc = DcClient(g.type, g.id)
         val now = System.currentTimeMillis()
@@ -50,7 +51,14 @@ class CollectWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             collect(st, db, dc, g.key, now, intervalMs)
             st.lastCollectAt = now
             val due = now - st.lastReportAt >= intervalMs - 10 * 60_000L
-            if (force || due) {
+            if (quickHours > 0) {
+                // 빠른 확인: 최근 몇 시간만 따로 요약. 정기 요약 일정에는 영향 없음
+                val windowMs = quickHours * Db.HOUR
+                val analyzer = Analyzer(prefs, g, st, db, dc) { Log.d(TAG, it) }
+                val report = analyzer.buildReport(now - windowMs, now).put("quick", true)
+                db.insertReport(g.key, now - windowMs, now, report.toString())
+                st.lastError = if (report.optBoolean("llmOk")) "" else report.optString("llmError")
+            } else if (force || due) {
                 val analyzer = Analyzer(prefs, g, st, db, dc) { Log.d(TAG, it) }
                 val report = analyzer.buildReport(now - intervalMs, now)
                 db.insertReport(g.key, now - intervalMs, now, report.toString())
@@ -132,6 +140,7 @@ class CollectWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         private const val TAG = "GalWeather"
         private const val MAX_PAGES = 20
         const val KEY_FORCE = "force"
+        const val KEY_QUICK_HOURS = "quick_hours"
         private const val PERIODIC = "collect_periodic"
         private const val NOW = "collect_now"
 
@@ -153,10 +162,10 @@ class CollectWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         }
 
         /** 보고 있는 갤러리 하나만 바로 수집·요약 */
-        fun runNow(context: Context, g: Gallery) {
+        fun runNow(context: Context, g: Gallery, quickHours: Int = 0) {
             val req = OneTimeWorkRequestBuilder<CollectWorker>()
                 .setConstraints(constraints)
-                .setInputData(workDataOf(KEY_FORCE to g.key))
+                .setInputData(workDataOf(KEY_FORCE to g.key, KEY_QUICK_HOURS to quickHours))
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.KEEP, req)
         }

@@ -187,7 +187,10 @@ class Analyzer(
     /** 최근 리포트들의 적대도 중앙값. 3개 미만이면 -1 */
     private fun baselineSeverity(): Double {
         val values = db.recentReports(gallery, 20).mapNotNull {
-            try { JSONObject(it.second).optDouble("sev", -1.0) } catch (e: Exception) { null }
+            try {
+                val o = JSONObject(it.second)
+                if (o.optBoolean("quick")) null else o.optDouble("sev", -1.0) // 빠른 확인은 기준에서 제외
+            } catch (e: Exception) { null }
         }.filter { it >= 0 }.sorted()
         if (values.size < 3) return -1.0
         return values[values.size / 2]

@@ -42,6 +42,16 @@ class MainActivity : AppCompatActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
 
+        findViewById<Button>(R.id.quick).setOnClickListener {
+            val hours = intArrayOf(1, 2, 3)
+            AlertDialog.Builder(this)
+                .setTitle("최근 몇 시간을 볼까?")
+                .setItems(arrayOf("최근 1시간", "최근 2시간", "최근 3시간")) { _, which ->
+                    CollectWorker.runNow(this, prefs.selectedGallery, hours[which])
+                    Toast.makeText(this, "확인 중… 1~2분 정도 걸려", Toast.LENGTH_SHORT).show()
+                }
+                .show()
+        }
         findViewById<Button>(R.id.refresh).setOnClickListener {
             CollectWorker.runNow(this, prefs.selectedGallery)
             Toast.makeText(this, "수집 중… 1~3분 정도 걸려", Toast.LENGTH_SHORT).show()
@@ -62,6 +72,7 @@ class MainActivity : AppCompatActivity() {
                     isEnabled = !running
                     text = if (running) "수집 중…" else "지금 갱신"
                 }
+                findViewById<Button>(R.id.quick).isEnabled = !running
                 if (!running) { shownReportId = null; render() }
             }
     }
@@ -130,7 +141,8 @@ class MainActivity : AppCompatActivity() {
         stateLabel.text = stateName(state, prefs.gentle)
         val old = shownReportId != null
         findViewById<TextView>(R.id.period).text =
-            "${fmt.format(r.optLong("start"))} ~ ${fmt.format(r.optLong("end"))}" + if (old) "  (지난 요약)" else ""
+            "${fmt.format(r.optLong("start"))} ~ ${fmt.format(r.optLong("end"))}" +
+                (if (r.optBoolean("quick")) "  (빠른 확인)" else "") + if (old) "  (지난 요약)" else ""
 
         // 양
         val volLevel = r.optInt("volLevel", -1)
@@ -250,7 +262,8 @@ class MainActivity : AppCompatActivity() {
         }
         val labels = reports.map { (_, json) ->
             val r = JSONObject(json)
-            "${fmt.format(r.optLong("start"))} ~ ${fmt.format(r.optLong("end"))}   ${stateName(r.optString("state"), prefs.gentle)}"
+            (if (r.optBoolean("quick")) "[빠른 확인] " else "") +
+                "${fmt.format(r.optLong("start"))} ~ ${fmt.format(r.optLong("end"))}   ${stateName(r.optString("state"), prefs.gentle)}"
         }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle("지난 요약 (최근 2주)")
