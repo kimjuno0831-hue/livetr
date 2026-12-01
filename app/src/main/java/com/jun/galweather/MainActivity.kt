@@ -7,7 +7,12 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.Spinner
+import android.widget.EditText
+import android.widget.ArrayAdapter
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -20,7 +25,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToInt
 
-class MainActivity : AppCompatActivity(), ManualRun.Listener {
+class MainActivity : AppCompatActivity(), ManualRun.Listener, AskRun.Listener {
 
     private lateinit var prefs: Prefs
     private lateinit var db: Db
@@ -61,6 +66,36 @@ class MainActivity : AppCompatActivity(), ManualRun.Listener {
             render()
         }
 
+        // 물어보기
+        val ranges = intArrayOf(3, 6, 12, 24, 72)
+        findViewById<Spinner>(R.id.askRange).adapter = ArrayAdapter(
+            this, android.R.layout.simple_spinner_dropdown_item,
+            arrayOf("최근 3시간", "최근 6시간", "최근 12시간", "최근 24시간", "최근 3일")
+        )
+        findViewById<Spinner>(R.id.askRange).setSelection(1)
+        val send = {
+            val input = findViewById<EditText>(R.id.askInput)
+            val q = input.text.toString().trim()
+            if (q.isEmpty()) {
+                Toast.makeText(this, "질문을 적어줘", Toast.LENGTH_SHORT).show()
+            } else {
+                val h = ranges[findViewById<Spinner>(R.id.askRange).selectedItemPosition.coerceIn(0, ranges.size - 1)]
+                if (AskRun.start(this, prefs.selectedGallery, q, h)) {
+                    input.setText("")
+                    (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(input.windowToken, 0)
+                } else {
+                    Toast.makeText(this, "이전 질문에 답하는 중이야", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        findViewById<Button>(R.id.askSend).setOnClickListener { send() }
+        findViewById<EditText>(R.id.askInput).setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEND) { send(); true } else false
+        }
+        findViewById<Button>(R.id.askClear).setOnClickListener {
+            AskRun.clear(this, prefs.selectedGallery); renderAsk()
+        }
+
     }
 
     private var wasRunning = false
@@ -74,10 +109,12 @@ class MainActivity : AppCompatActivity(), ManualRun.Listener {
     override fun onStart() {
         super.onStart()
         ManualRun.addListener(this)
+        AskRun.addListener(this)
     }
 
     override fun onStop() {
         ManualRun.removeListener(this)
+        AskRun.removeListener(this)
         super.onStop()
     }
 
@@ -134,6 +171,7 @@ class MainActivity : AppCompatActivity(), ManualRun.Listener {
 
     private fun render() {
         renderTabs()
+        renderAsk()
         val reports = db.recentReports(galleryKey, 200)
         val entry = if (shownReportId == null) reports.firstOrNull() else reports.firstOrNull { it.first == shownReportId }
         renderStatus()
@@ -265,6 +303,29 @@ class MainActivity : AppCompatActivity(), ManualRun.Listener {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = (top * resources.displayMetrics.density).toInt() }
         }
+
+    override fun onAskChanged(running: Boolean, stage: String) {
+        findViewById<Button>(R.id.askSend).isEnabled = !running
+        findViewById<Button>(R.id.askSend).text = if (running) "답변 준비 중…" else "질문하기"
+        findViewById<TextView>(R.id.askProgress).apply {
+            visibility = if (running) View.VISIBLE else View.GONE
+            text = stage
+        }
+        if (!running) renderAsk()
+    }
+
+    /** 질문 기록 (최신이 위) */
+    private fun renderAsk() {
+        val box = findViewById<LinearLayout>(R.id.askBox)
+        box.removeAllViews()
+        val list = AskRun.history(this, prefs.selectedGallery).reversed()
+        for (qa in list) {
+            box.addView(text("Q. ${qa.q}", 15f, bold = true, top = 16))
+            box.addView(text("${fmt.format(qa.at)} · 최근 ${if (qa.hours >= 24 && qa.hours % 24 == 0) "${qa.hours / 24}일" else "${qa.hours}시간"} 기준", 12f, secondary = true, top = 2))
+            box.addView(text(qa.a, 14f, top = 4))
+        }
+        findViewById<Button>(R.id.askClear).visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+    }
 
     private fun renderStatus() {
         val g = prefs.selectedGallery

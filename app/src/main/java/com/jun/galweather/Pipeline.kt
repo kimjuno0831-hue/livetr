@@ -56,6 +56,14 @@ class Pipeline(private val ctx: Context, private val progress: (String) -> Unit 
 
     fun cleanup() = db.cleanup(System.currentTimeMillis())
 
+    /** 질문하기 전에 최신 글만 따라잡기 (요약은 만들지 않음) */
+    fun refreshPosts(g: Gallery) {
+        val st = prefs.state(g)
+        val now = System.currentTimeMillis()
+        collect(st, DcClient(g.type, g.id), g.key, now, prefs.reportIntervalHours * Db.HOUR)
+        st.lastCollectAt = now
+    }
+
     private fun collect(st: GalleryState, dc: DcClient, gallery: String, now: Long, intervalMs: Long) {
         val last = st.lastSeenNo
         var maxNo = last
