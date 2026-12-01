@@ -23,6 +23,7 @@ object Store {
         p(c).edit()
             .putString("streamers", streamers(c).filter { it != id }.joinToString(","))
             .remove("seen_$id").remove("init_$id").remove("live_$id").remove("hot_$id")
+            .remove("lnow_$id").remove("ltitle_$id").remove("lat_$id")
             .apply()
     }
 
@@ -81,6 +82,15 @@ object Store {
     fun setFastInterval(c: Context, v: Int) = p(c).edit().putInt("fast", v).apply()
 
     /** 마지막으로 본 방송 상태 (true=방송 중) */
+    /** 화면 표시용: 마지막으로 확인한 방송 상태/제목 */
+    fun saveLiveInfo(c: Context, id: String, info: LiveInfo) {
+        if (info.live == null) return
+        p(c).edit().putBoolean("lnow_$id", info.live).putString("ltitle_$id", info.title)
+            .putLong("lat_$id", System.currentTimeMillis()).apply()
+    }
+    fun liveNow(c: Context, id: String) = p(c).getBoolean("lnow_$id", false)
+    fun liveTitle(c: Context, id: String) = p(c).getString("ltitle_$id", "").orEmpty()
+
     fun wasLive(c: Context, id: String) = p(c).getBoolean("live_$id", false)
     fun setWasLive(c: Context, id: String, v: Boolean) = p(c).edit().putBoolean("live_$id", v).apply()
 

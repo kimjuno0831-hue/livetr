@@ -7,6 +7,9 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+/** 방송 상태. live: true=방송 중, false=안 함, null=알 수 없음 */
+data class LiveInfo(val live: Boolean?, val title: String)
+
 data class Vod(val no: String, val title: String) {
     val url: String get() = "https://vod.sooplive.co.kr/player/$no"
 }
@@ -60,7 +63,10 @@ object Soop {
     /**
      * 방송 중인지 확인 (yt-dlp와 같은 방식). true=방송 중, false=방송 안 함, null=알 수 없음
      */
-    fun isLive(id: String): Boolean? {
+    fun isLive(id: String): Boolean? = liveInfo(id).live
+
+    /** 방송 상태 + 현재 방송 제목 */
+    fun liveInfo(id: String): LiveInfo {
         val hostsLive = listOf(
             "https://live.sooplive.co.kr/afreeca/player_live_api.php",
             "https://live.sooplive.com/afreeca/player_live_api.php",
@@ -76,17 +82,20 @@ object Soop {
                     if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
                     val ch = JSONObject(r.body?.string() ?: "").optJSONObject("CHANNEL")
                         ?: throw IOException("형식 다름")
-                    return when (ch.optInt("RESULT", Int.MIN_VALUE)) {
+                    val live = when (ch.optInt("RESULT", Int.MIN_VALUE)) {
                         0 -> false
                         1, -6 -> true // -6: 19금 등 로그인 필요한 방송
                         else -> null
                     }
+                    val raw = ch.optString("TITLE").takeIf { it != "null" }.orEmpty()
+                    val title = android.text.Html.fromHtml(raw, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim()
+                    return LiveInfo(live, if (live == true) title else "")
                 }
             } catch (e: Exception) {
                 // 다음 주소로
             }
         }
-        return null
+        return LiveInfo(null, "")
     }
 
     /** 아이디 또는 채널/방송 주소에서 스트리머 아이디 뽑기 */

@@ -120,6 +120,7 @@ class MainActivity : Activity() {
                 Scheduler.start(this)
                 CheckWorker.runNow(this)
                 refreshSoon()
+                refreshLive()
             }
             refresh()
         }
@@ -239,6 +240,18 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        refreshLive()
+    }
+
+    /** 앱을 열 때마다 방송 중인지와 현재 방송 제목을 새로 가져옴 */
+    private fun refreshLive() {
+        val ids = Store.streamers(this)
+        if (ids.isEmpty()) return
+        val c = applicationContext
+        Thread {
+            for (id in ids) Store.saveLiveInfo(c, id, Soop.liveInfo(id))
+            runOnUiThread { if (!isFinishing) refresh() }
+        }.start()
     }
 
     private fun refresh() {
@@ -269,15 +282,28 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
             }
             val now = System.currentTimeMillis()
+            val liveNow = Store.liveNow(this, id)
             val tag = when {
-                Store.wasLive(this, id) -> "  🔴 방송 중"
+                liveNow || Store.wasLive(this, id) -> "  🔴 방송 중"
                 Store.hotUntil(this, id) > now -> "  ⏳ 다시보기 기다리는 중"
                 else -> ""
             }
-            r.addView(TextView(this).apply {
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(TextView(this).apply {
                 text = id + tag
                 textSize = 16f
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            })
+            val title = Store.liveTitle(this, id)
+            if (liveNow && title.isNotBlank()) {
+                col.addView(TextView(this).apply {
+                    text = title
+                    textSize = 13f
+                    alpha = 0.7f
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+            }
+            r.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             r.addView(Button(this).apply {
                 text = "삭제"
                 isAllCaps = false

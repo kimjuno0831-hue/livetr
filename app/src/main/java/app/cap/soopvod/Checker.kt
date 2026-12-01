@@ -28,7 +28,9 @@ object Checker {
 
         // 1) 방송 상태 (빠른 확인 모드일 때만)
         if (Store.smart(c)) {
-            when (Soop.isLive(id)) {
+            val info = Soop.liveInfo(id)
+            Store.saveLiveInfo(c, id, info)
+            when (info.live) {
                 true -> if (!Store.wasLive(c, id)) {
                     Store.setWasLive(c, id, true)
                     Store.log(c, "$id 방송 시작 감지")
