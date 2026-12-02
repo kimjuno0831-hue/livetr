@@ -108,6 +108,36 @@
             android:orientation="vertical"
             android:visibility="gone" />
 
+        <!-- 화제 흐름 -->
+        <LinearLayout
+            android:id="@+id/trendSection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="화제 흐름"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="평소보다 갑자기 많이 쓰인 단어로 찾은 화제와, 정점의 10% 아래로 잠잠해질 때까지의 흐름"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="12sp" />
+
+            <LinearLayout
+                android:id="@+id/trendBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
+
         <!-- 물어보기 -->
         <TextView
             android:layout_width="match_parent"

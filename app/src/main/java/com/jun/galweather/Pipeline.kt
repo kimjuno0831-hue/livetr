@@ -33,6 +33,13 @@ class Pipeline(private val ctx: Context, private val progress: (String) -> Unit 
         try {
             collect(st, dc, g.key, now, intervalMs)
             st.lastCollectAt = now
+            if (prefs.trendOn) {
+                try {
+                    progress("화제 흐름 갱신 중")
+                    val quiet = TrendTracker(prefs, db, g, progress).update(now, st.coverageStart)
+                    for (issue in quiet) notifyQuietIssue(g, issue)
+                } catch (e: Exception) { /* 화제 추적 실패가 요약을 막지 않게 */ }
+            }
             val due = now - st.lastReportAt >= intervalMs - 10 * 60_000L
             if (quickHours > 0) {
                 // 빠른 확인: 최근 몇 시간만 따로 요약. 정기 요약 일정에는 영향 없음
@@ -85,6 +92,31 @@ class Pipeline(private val ctx: Context, private val progress: (String) -> Unit 
         progress("념글 확인 중")
         try { db.upsertPosts(gallery, dc.fetchList(1, concept = true)) } catch (e: Exception) {}
         if (maxNo > last) st.lastSeenNo = maxNo
+    }
+
+    /** 화제가 정점의 10% 아래로 잠잠해졌을 때 ('잠잠할 때' 알림을 켠 경우만) */
+    private fun notifyQuietIssue(g: Gallery, issue: Issue) {
+        if (prefs.notifyMode != "calm" && prefs.notifyMode != "both") return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val name = TrendTracker.displayName(issue, prefs.trendShowKeywords)
+        val id = (g.notifyId xor (issue.id.toInt() * 31 + 7)) and 0x7fffffff
+        val pi = PendingIntent.getActivity(
+            ctx, id,
+            Intent(ctx, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(MainActivity.EXTRA_GALLERY, g.key),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = NotificationCompat.Builder(ctx, App.CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle("갤 날씨 · ${g.name}")
+            .setContentText("‘$name’ 화제가 정점의 10% 아래로 잠잠해졌어요.")
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        try { NotificationManagerCompat.from(ctx).notify(id, n) } catch (e: SecurityException) {}
     }
 
     private fun maybeNotify(g: Gallery, report: JSONObject) {

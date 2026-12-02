@@ -172,6 +172,7 @@ class MainActivity : AppCompatActivity(), ManualRun.Listener, AskRun.Listener {
     private fun render() {
         renderTabs()
         renderAsk()
+        try { renderTrends() } catch (e: Exception) { /* 화제 표시 실패가 화면 전체를 막지 않게 */ }
         val reports = db.recentReports(galleryKey, 200)
         val entry = if (shownReportId == null) reports.firstOrNull() else reports.firstOrNull { it.first == shownReportId }
         renderStatus()
@@ -303,6 +304,110 @@ class MainActivity : AppCompatActivity(), ManualRun.Listener, AskRun.Listener {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = (top * resources.displayMetrics.density).toInt() }
         }
+
+    // ---------------- 화제 흐름 ----------------
+
+    private val dayFmt = SimpleDateFormat("M/d", Locale.KOREA).apply { timeZone = TimeZone.getTimeZone("Asia/Seoul") }
+    private fun dayLabel(day: Int) = dayFmt.format(Db.dayStart(day))
+
+    private fun renderTrends() {
+        val section = findViewById<View>(R.id.trendSection)
+        if (!prefs.trendOn) { section.visibility = View.GONE; return }
+        section.visibility = View.VISIBLE
+        val box = findViewById<LinearLayout>(R.id.trendBox)
+        box.removeAllViews()
+
+        val g = prefs.selectedGallery
+        val today = Db.dayOf(System.currentTimeMillis())
+        val st = prefs.state(g)
+        val tracker = TrendTracker(prefs, db, g)
+        val order = mapOf("active" to 0, "quiet" to 1, "ended" to 2)
+        val list = db.issues(g.key)
+            .filter { it.status != "ended" || it.quietDay >= today - 14 }
+            .sortedWith(compareBy<Issue> { order[it.status] ?: 3 }.thenByDescending { it.id })
+            .take(5)
+
+        if (list.isEmpty()) {
+            val collected = if (st.coverageStart == 0L) 0 else today - (Db.dayOf(st.coverageStart) + 1)
+            box.addView(
+                text(
+                    if (collected < 3) "평소 수준을 재는 중이야 (온전히 모은 날 ${maxOf(collected, 0)}일 / 3일 필요)"
+                    else "지금은 평소보다 갑자기 늘어난 화제가 없어",
+                    14f, secondary = true, top = 8
+                )
+            )
+            return
+        }
+
+        for (issue in list) {
+            val a = tracker.analyzeIssue(issue, today)
+            val name = TrendTracker.displayName(issue, prefs.trendShowKeywords)
+            val status = when {
+                issue.status == "ended" -> "끝남"
+                issue.status == "quiet" -> "잠잠해짐"
+                a == null -> "막 시작됨"
+                a.rising -> "커지는 중"
+                else -> "이어지는 중"
+            }
+            box.addView(text("$name  ·  $status", 15f, bold = true, top = 16))
+
+            if (a == null) {
+                box.addView(text("${dayLabel(issue.startDay)}부터. 하루가 지나야 흐름을 볼 수 있어", 13f, secondary = true, top = 2))
+                continue
+            }
+            val x = tracker.excessSeries(issue, today)
+            box.addView(text(spark(x) + "  (${dayLabel(issue.startDay)}~)", 15f, top = 2))
+
+            val peakIdx = a.peaks.maxByOrNull { x[it] } ?: x.indices.maxByOrNull { x[it] } ?: 0
+            box.addView(
+                text(
+                    "정점 ${dayLabel(issue.startDay + peakIdx)} (평소보다 하루 ${a.maxPeak.toInt()}개 많음) · 지금은 정점의 ${(a.level * 100).toInt()}%",
+                    13f, top = 2
+                )
+            )
+
+            val eta = when {
+                issue.status == "ended" -> "잠잠해진 지 한 달이 지나 추적을 마쳤어"
+                a.quiet || issue.status == "quiet" ->
+                    "${dayLabel(if (issue.quietDay >= 0) issue.quietDay else issue.startDay + a.quietIndex)}부터 정점의 10% 아래로 잠잠해"
+                a.rising -> "아직 커지는 중이라, 예측은 정점이 지난 뒤에 할게"
+                a.halfLife == null -> "줄어드는 속도를 재는 중이야 (정점 뒤로 이틀 이상 필요)"
+                a.growing -> "다시 붙는 불이 약해지지 않고 있어서, 잠잠해질 시점을 아직 정할 수 없어"
+                else -> buildString {
+                    append("잠잠해질 예상: 빠르면 ").append(etaLabel(issue, a.etaNone)).append(" (더 이상 다시 불붙지 않으면)")
+                    if (a.etaFit != null || a.r != null) {
+                        append("\n늦으면 ").append(etaLabel(issue, a.etaFit)).append(" (지금까지처럼 다시 불붙으면)")
+                    } else if (a.etaAssumed != null) {
+                        append("\n늦으면 ").append(etaLabel(issue, a.etaAssumed)).append(" (일주일마다 0.7배 크기로 다시 불붙는다고 가정하면)")
+                    }
+                }
+            }
+            box.addView(text(eta, 13f, top = 2))
+
+            val params = buildList {
+                a.halfLife?.let { add("반감기 ${"%.1f".format(it)}일") }
+                if (a.r != null && a.t != null) {
+                    add("다시 불붙은 횟수 ${a.peaks.size - 1}회 (평균 ${"%.0f".format(a.t)}일 간격, 직전의 ${"%.2f".format(a.r)}배)")
+                }
+            }
+            if (params.isNotEmpty()) box.addView(text(params.joinToString(" · "), 12f, secondary = true, top = 2))
+            if (prefs.trendShowKeywords && !issue.hidden && issue.name.isNotEmpty()) {
+                box.addView(text("단어: ${issue.tokens.joinToString(", ")}", 12f, secondary = true, top = 2))
+            }
+        }
+    }
+
+    private fun etaLabel(issue: Issue, idx: Int?): String =
+        if (idx == null) "1년 넘게 걸림" else "${dayLabel(issue.startDay + idx)}쯤"
+
+    /** 날짜별 양을 막대 문자로 (최근 21일) */
+    private fun spark(x: DoubleArray): String {
+        val bars = "▁▂▃▄▅▆▇█"
+        val v = if (x.size > 21) x.copyOfRange(x.size - 21, x.size) else x
+        val mx = v.maxOrNull() ?: 0.0
+        if (mx <= 0) return bars.first().toString().repeat(v.size)
+        return v.joinToString("") { bars[((it / mx) * (bars.length - 1)).roundToInt().coerceIn(0, bars.length - 1)].toString() }
+    }
 
     override fun onAskChanged(running: Boolean, stage: String) {
         findViewById<Button>(R.id.askSend).isEnabled = !running
