@@ -34,15 +34,26 @@ data class Issue(
     val notifiedQuiet: Boolean
 )
 
-class Db(context: Context) : SQLiteOpenHelper(context, "galweather.db", null, 2) {
+class Db(context: Context) : SQLiteOpenHelper(context, "galweather.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         createV1(db)
         createV2(db)
+        createV3(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createV2(db)
+        if (oldVersion < 3) createV3(db)
+    }
+
+    private fun createV3(db: SQLiteDatabase) {
+        // 실북갤 순위 기록 (rank = -1 이면 순위표에 없음)
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS rank_hist(
+                gallery TEXT NOT NULL, ts INTEGER NOT NULL, rank INTEGER NOT NULL,
+                list_size INTEGER NOT NULL, dc_change INTEGER DEFAULT 0, PRIMARY KEY(gallery, ts))"""
+        )
     }
 
     private fun createV2(db: SQLiteDatabase) {
@@ -169,6 +180,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "galweather.db", null, 2)
         writableDatabase.delete("token_day", "day<?", arrayOf((today - 60).toString()))
         writableDatabase.delete("token_day", "day<? AND n<2", arrayOf((today - 3).toString()))
         writableDatabase.delete("day_total", "day<?", arrayOf((today - 60).toString()))
+        writableDatabase.delete("rank_hist", "ts<?", arrayOf((now - 30L * DAY).toString()))
         // 끝난 화제는 넉 달 뒤 정리
         val old = readableDatabase.rawQuery(
             "SELECT id FROM issues WHERE (status='ended' AND quiet_day>=0 AND quiet_day<?) OR start_day<?",
@@ -179,6 +191,21 @@ class Db(context: Context) : SQLiteOpenHelper(context, "galweather.db", null, 2)
             writableDatabase.delete("issues", "id=?", arrayOf(id.toString()))
         }
     }
+
+    // ---------------- 실북갤 순위 ----------------
+
+    fun insertRank(gallery: String, p: RankPoint) {
+        writableDatabase.insertWithOnConflict("rank_hist", null, ContentValues().apply {
+            put("gallery", gallery); put("ts", p.ts); put("rank", p.rank)
+            put("list_size", p.listSize); put("dc_change", p.dcChange)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun rankHistory(gallery: String, fromMs: Long): List<RankPoint> =
+        readableDatabase.rawQuery(
+            "SELECT ts, rank, list_size, dc_change FROM rank_hist WHERE gallery=? AND ts>=? ORDER BY ts",
+            arrayOf(gallery, fromMs.toString())
+        ).use { c -> buildList { while (c.moveToNext()) add(RankPoint(c.getLong(0), c.getInt(1), c.getInt(2), c.getInt(3))) } }
 
     // ---------------- 화제 추적 ----------------
 

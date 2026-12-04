@@ -108,6 +108,28 @@
             android:orientation="vertical"
             android:visibility="gone" />
 
+        <!-- 실북갤 순위 -->
+        <LinearLayout
+            android:id="@+id/rankSection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="실북갤 순위"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/rankBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
+
         <!-- 화제 흐름 -->
         <LinearLayout
             android:id="@+id/trendSection"

@@ -33,6 +33,13 @@ class Pipeline(private val ctx: Context, private val progress: (String) -> Unit 
         try {
             collect(st, dc, g.key, now, intervalMs)
             st.lastCollectAt = now
+            if (prefs.rankOn) {
+                try {
+                    progress("실북갤 순위 확인 중")
+                    val (prev, cur) = RankTracker(db).record(g, now)
+                    if (prev != null && prefs.rankNotify) maybeNotifyRank(g, prev, cur)
+                } catch (e: Exception) { /* 순위표를 못 받아도 요약은 계속 */ }
+            }
             if (prefs.trendOn) {
                 try {
                     progress("화제 흐름 갱신 중")
@@ -113,6 +120,35 @@ class Pipeline(private val ctx: Context, private val progress: (String) -> Unit 
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle("갤 날씨 · ${g.name}")
             .setContentText("‘$name’ 화제가 정점의 10% 아래로 잠잠해졌어요.")
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        try { NotificationManagerCompat.from(ctx).notify(id, n) } catch (e: SecurityException) {}
+    }
+
+    /** 기준 순위(상위 N위) 안으로 들어오거나 밖으로 나갔을 때만 */
+    private fun maybeNotifyRank(g: Gallery, prev: RankPoint, cur: RankPoint) {
+        val top = prefs.rankTop
+        val wasIn = prev.rank in 1..top
+        val isIn = cur.rank in 1..top
+        if (wasIn == isIn) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val text = if (isIn) "실북갤 ${top}위 안으로 들어왔어요 (지금 ${cur.rank}위)"
+        else "실북갤 ${top}위 밖으로 나갔어요 (" + (if (cur.rank > 0) "지금 ${cur.rank}위)" else "지금 순위표 밖)")
+        val id = (g.notifyId xor 0x5a5a) and 0x7fffffff
+        val pi = PendingIntent.getActivity(
+            ctx, id,
+            Intent(ctx, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(MainActivity.EXTRA_GALLERY, g.key),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = NotificationCompat.Builder(ctx, App.CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle("갤 날씨 · ${g.name}")
+            .setContentText(text)
             .setContentIntent(pi)
             .setAutoCancel(true)
             .build()

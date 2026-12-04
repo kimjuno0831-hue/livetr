@@ -60,6 +60,30 @@
             app:title="화제의 원래 단어 보기" />
     </PreferenceCategory>
 
+    <PreferenceCategory app:title="실북갤 순위">
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:key="rank_on"
+            app:summary="수집할 때마다 실시간 북적 갤러리 순위를 기록해서 오르내림을 보여줘"
+            app:title="실북갤 순위 기록" />
+
+        <ListPreference
+            app:defaultValue="10"
+            app:dependency="rank_on"
+            app:entries="@array/rank_top_names"
+            app:entryValues="@array/rank_top_values"
+            app:key="rank_top"
+            app:title="'몇 위 안' 기준"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:dependency="rank_on"
+            app:key="rank_notify"
+            app:summary="기준 순위 안으로 들어오거나 밖으로 나가면 알려줘"
+            app:title="순위 알림" />
+    </PreferenceCategory>
+
     <PreferenceCategory app:title="제미나이">
         <EditTextPreference
             app:key="api_key"

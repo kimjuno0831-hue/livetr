@@ -24,6 +24,12 @@ class Prefs(context: Context) {
     val trendOn: Boolean get() = sp.getBoolean(KEY_TREND_ON, true)
     /** 화제 이름 대신(또는 이름이 없을 때) 원래 단어를 보여줄지 */
     val trendShowKeywords: Boolean get() = sp.getBoolean(KEY_TREND_KEYWORDS, false)
+    /** 실북갤 순위 기록 */
+    val rankOn: Boolean get() = sp.getBoolean(KEY_RANK_ON, true)
+    /** '몇 위 안'의 기준 */
+    val rankTop: Int get() = sp.getString(KEY_RANK_TOP, "10")!!.toIntOrNull()?.coerceIn(1, 100) ?: 10
+    /** 기준 순위 안팎을 오가면 알림 */
+    val rankNotify: Boolean get() = sp.getBoolean(KEY_RANK_NOTIFY, false)
     val apiKey: String get() = sp.getString(KEY_API_KEY, "")!!.trim()
     val model: String get() = sp.getString(KEY_MODEL, DEFAULT_MODEL)!!.trim().ifEmpty { DEFAULT_MODEL }
 
@@ -47,6 +53,9 @@ class Prefs(context: Context) {
         const val KEY_HIDDEN = "hidden_topics"
         const val KEY_TREND_ON = "trend_on"
         const val KEY_TREND_KEYWORDS = "trend_show_keywords"
+        const val KEY_RANK_ON = "rank_on"
+        const val KEY_RANK_TOP = "rank_top"
+        const val KEY_RANK_NOTIFY = "rank_notify"
         const val KEY_API_KEY = "api_key"
         const val KEY_MODEL = "model"
         const val KEY_FALLBACK = "fallback_models"

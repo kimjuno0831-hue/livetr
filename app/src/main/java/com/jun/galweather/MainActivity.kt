@@ -172,6 +172,7 @@ class MainActivity : AppCompatActivity(), ManualRun.Listener, AskRun.Listener {
     private fun render() {
         renderTabs()
         renderAsk()
+        try { renderRank() } catch (e: Exception) { /* 순위 표시 실패가 화면 전체를 막지 않게 */ }
         try { renderTrends() } catch (e: Exception) { /* 화제 표시 실패가 화면 전체를 막지 않게 */ }
         val reports = db.recentReports(galleryKey, 200)
         val entry = if (shownReportId == null) reports.firstOrNull() else reports.firstOrNull { it.first == shownReportId }
@@ -304,6 +305,49 @@ class MainActivity : AppCompatActivity(), ManualRun.Listener, AskRun.Listener {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = (top * resources.displayMetrics.density).toInt() }
         }
+
+    // ---------------- 실북갤 순위 ----------------
+
+    private fun renderRank() {
+        val section = findViewById<View>(R.id.rankSection)
+        if (!prefs.rankOn) { section.visibility = View.GONE; return }
+        section.visibility = View.VISIBLE
+        val box = findViewById<LinearLayout>(R.id.rankBox)
+        box.removeAllViews()
+        val g = prefs.selectedGallery
+        val top = prefs.rankTop
+        val s = RankTracker(db).summary(g, System.currentTimeMillis(), top)
+        if (s == null) {
+            box.addView(text("아직 기록이 없어. 다음 수집 때부터 쌓여 ('지금 갱신'을 누르면 바로 한 번 기록해)", 14f, secondary = true, top = 8))
+            return
+        }
+        val n = s.now
+        val head = if (n.rank > 0) "지금 ${n.rank}위 · " + (if (n.rank <= top) "${top}위 안" else "${top}위 밖")
+        else "지금 순위표 밖 (${n.listSize}위 안에 없음)"
+        box.addView(text(head, 15f, bold = true, top = 8))
+
+        val lines = buildList {
+            s.ago6h?.let { add("6시간 전보다 " + RankTracker.change(it, n, n.listSize) + if (RankTracker.big(it, n)) " ← 크게 움직임" else "") }
+            s.ago24h?.let { add("어제 이맘때보다 " + RankTracker.change(it, n, n.listSize) + if (RankTracker.big(it, n)) " ← 크게 움직임" else "") }
+        }
+        if (lines.isEmpty()) box.addView(text("비교할 이전 기록이 아직 없어 (6시간쯤 지나면 생겨)", 13f, secondary = true, top = 2))
+        else lines.forEach { box.addView(text(it, 13f, top = 2)) }
+
+        if (s.spark.count { it != null } >= 2) {
+            val bars = "▁▂▃▄▅▆▇█"
+            val line = s.spark.joinToString("") { v ->
+                if (v == null) " " else bars[(v * (bars.length - 1)).roundToInt().coerceIn(0, bars.length - 1)].toString()
+            }
+            box.addView(text("$line  (최근 7일, 높을수록 상위)", 15f, top = 6))
+        }
+        val stats = buildList {
+            s.best7d?.let { add("7일 최고 ${it}위") }
+            s.worst7d?.let { add(if (it < 0) "최저 순위표 밖" else "최저 ${it}위") }
+            s.topShare7d?.let { add("${top}위 안에 있던 때 ${(it * 100).roundToInt()}%") }
+        }
+        if (stats.isNotEmpty()) box.addView(text(stats.joinToString(" · "), 12f, secondary = true, top = 2))
+        box.addView(text("마지막 기록 ${fmt.format(n.ts)}", 12f, secondary = true, top = 2))
+    }
 
     // ---------------- 화제 흐름 ----------------
 
