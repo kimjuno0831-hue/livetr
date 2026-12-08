@@ -47,4 +47,34 @@ object Notifier {
             // 알림 권한 없음
         }
     }
+
+    private const val CH_KW = "keyword"
+
+    fun keyword(c: Context, streamer: String, title: String, words: List<String>) {
+        val m = c.getSystemService(NotificationManager::class.java)
+        if (m.getNotificationChannel(CH_KW) == null) {
+            m.createNotificationChannel(
+                NotificationChannel(CH_KW, "방제 키워드", NotificationManager.IMPORTANCE_HIGH)
+            )
+        }
+        val url = "https://play.sooplive.co.kr/$streamer"
+        val pi = PendingIntent.getActivity(
+            c, ("kw" + streamer).hashCode(),
+            Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = Notification.Builder(c, CH_KW)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("$streamer 방제에 '${words.joinToString("', '")}'")
+            .setContentText(title)
+            .setStyle(Notification.BigTextStyle().bigText(title))
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .addAction(Notification.Action.Builder(null, "방송 보러 가기", pi).build())
+            .build()
+        try {
+            m.notify(("kw" + streamer + title).hashCode(), n)
+        } catch (e: SecurityException) {
+        }
+    }
 }

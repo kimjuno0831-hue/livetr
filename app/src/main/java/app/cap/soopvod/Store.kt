@@ -23,7 +23,7 @@ object Store {
         p(c).edit()
             .putString("streamers", streamers(c).filter { it != id }.joinToString(","))
             .remove("seen_$id").remove("init_$id").remove("live_$id").remove("hot_$id")
-            .remove("lnow_$id").remove("ltitle_$id").remove("lat_$id")
+            .remove("lnow_$id").remove("ltitle_$id").remove("lat_$id").remove("kwhit_$id")
             .apply()
     }
 
@@ -115,6 +115,27 @@ object Store {
         val next = (listOf("[$t] $msg") + old).take(60)
         p(c).edit().putString("log", next.joinToString("\n")).apply()
     }
+
+    // ── 방제 키워드 알림 ──
+    fun keywords(c: Context): List<String> =
+        (p(c).getString("keywords", "") ?: "").split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+
+    fun addKeyword(c: Context, k: String): Boolean {
+        val l = keywords(c)
+        if (l.any { it.equals(k, ignoreCase = true) }) return false
+        p(c).edit().putString("keywords", (l + k).joinToString("\n")).apply()
+        return true
+    }
+
+    fun removeKeyword(c: Context, k: String) {
+        p(c).edit().putString("keywords", keywords(c).filter { it != k }.joinToString("\n")).apply()
+    }
+
+    /** 이번 방송에서 이미 알린 키워드 (방송이 끝나면 비움) */
+    fun kwHit(c: Context, id: String): MutableSet<String> =
+        HashSet(p(c).getStringSet("kwhit_$id", emptySet()) ?: emptySet())
+    fun setKwHit(c: Context, id: String, s: Set<String>) =
+        p(c).edit().putStringSet("kwhit_$id", HashSet(s)).apply()
 
     fun logs(c: Context) = p(c).getString("log", "") ?: ""
     fun clearLogs(c: Context) = p(c).edit().remove("log").apply()

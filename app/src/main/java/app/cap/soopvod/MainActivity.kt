@@ -41,11 +41,12 @@ class MainActivity : Activity() {
     private lateinit var smartBox: CheckBox
     private lateinit var bgBox: CheckBox
     private lateinit var cmdBox: CheckBox
-    private lateinit var masterSw: android.widget.Switch
+    private lateinit var dlSw: android.widget.Switch
+    private lateinit var chkSw: android.widget.Switch
+    private lateinit var kwBox: LinearLayout
     private lateinit var targetBtn: Button
     private lateinit var overlayBtn: Button
     private lateinit var batteryBtn: Button
-    private lateinit var autoBox: CheckBox
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -70,29 +71,36 @@ class MainActivity : Activity() {
             setOnClickListener { onClick() }
         }.also { root.addView(it) }
 
-        masterSw = android.widget.Switch(this).apply {
-            text = "숲 자동 다운로드"
-            textSize = 20f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(0, dp(4), 0, dp(12))
+        fun lever(t: String, sub: String, autoSend: Boolean) = android.widget.Switch(this).apply {
+            text = "$t\n$sub"
+            textSize = 18f
+            setPadding(0, dp(4), 0, dp(8))
             setOnClickListener {
-                val on = isChecked
                 val c = this@MainActivity
-                Store.setEnabled(c, on)
-                if (on) {
-                    Store.resetBaselines(c)
-                    Store.log(c, "자동 다운로드 켬 (꺼져 있던 동안 올라온 다시보기는 건너뜀)")
-                    Scheduler.start(c)
-                    CheckWorker.runNow(c)
-                    refreshSoon()
+                val wasOn = Store.enabled(c)
+                if (isChecked) {
+                    Store.setAutoSend(c, autoSend)
+                    Store.setEnabled(c, true)
+                    if (!wasOn) {
+                        Store.resetBaselines(c)
+                        Scheduler.start(c)
+                        CheckWorker.runNow(c)
+                        refreshSoon()
+                    }
+                    Store.log(c, (if (autoSend) "확인 + 다운로드" else "확인만") +
+                        " 켬" + if (!wasOn) " (꺼져 있던 동안 올라온 다시보기는 건너뜀)" else "")
                 } else {
+                    Store.setEnabled(c, false)
                     Scheduler.stop(c)
-                    Store.log(c, "자동 다운로드 끔")
+                    Store.log(c, "자동 확인 끔")
                 }
                 refresh()
             }
         }
-        root.addView(masterSw)
+        dlSw = lever("확인 + 다운로드", "새 다시보기를 찾으면 바로 다운로드 앱으로 보냄", true)
+        chkSw = lever("확인만", "새 다시보기·방제 키워드를 알림으로만 알려줌 (다운로드 안 함)", false)
+        root.addView(dlSw)
+        root.addView(chkSw)
 
         status = TextView(this).apply { textSize = 14f }
         root.addView(status)
@@ -130,13 +138,46 @@ class MainActivity : Activity() {
         listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(listBox)
 
+        // ── 방제 키워드 ──
+        header("방제 키워드 알림")
+        root.addView(TextView(this).apply {
+            text = "방송 제목에 이 단어가 들어가면 따로 알림을 줘. (대소문자·띄어쓰기 무시, 한 방송에서 같은 단어는 한 번만)"
+            textSize = 13f
+            alpha = 0.7f
+        })
+        val kwRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val kwInput = EditText(this).apply {
+            hint = "단어 (쉼표로 여러 개)"
+            inputType = InputType.TYPE_CLASS_TEXT
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            isSingleLine = true
+        }
+        val kwAdd = Button(this).apply { text = "추가"; isAllCaps = false }
+        kwRow.addView(kwInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        kwRow.addView(kwAdd)
+        root.addView(kwRow)
+        val addKw = {
+            val words = kwInput.text.toString().split(",", "，").map { it.trim() }.filter { it.isNotEmpty() }
+            if (words.isEmpty()) toast("단어를 넣어줘")
+            else {
+                val added = words.filter { Store.addKeyword(this, it) }
+                if (added.isEmpty()) toast("이미 있어")
+                else {
+                    kwInput.setText("")
+                    Store.log(this, "방제 키워드 추가: ${added.joinToString(", ")}")
+                    // 지금 방송 중인 제목에도 바로 적용
+                    if (Store.enabled(this)) { CheckWorker.runNow(this); refreshSoon() }
+                }
+            }
+            refresh()
+        }
+        kwAdd.setOnClickListener { addKw() }
+        kwInput.setOnEditorActionListener { _, _, _ -> addKw(); true }
+        kwBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(kwBox)
+
         // ── 설정 ──
         header("설정")
-        autoBox = CheckBox(this).apply {
-            text = "새 다시보기를 찾으면 바로 다운로드 앱으로 보내기\n(끄면 알림만 띄움)"
-            setOnCheckedChangeListener { _, b -> Store.setAutoSend(this@MainActivity, b) }
-        }
-        root.addView(autoBox)
 
         bgBox = CheckBox(this).apply {
             text = "YTDLnis에 '카드 없이 바로 받기' 신호 같이 보내기\n(끄면 YTDLnis 다운로드 카드 설정을 따름)"
@@ -212,7 +253,7 @@ class MainActivity : Activity() {
         header("실행")
         button("지금 확인") {
             if (Store.streamers(this).isEmpty()) toast("스트리머부터 추가해줘")
-            else if (!Store.enabled(this)) toast("맨 위 스위치가 꺼져 있어")
+            else if (!Store.enabled(this)) toast("맨 위 스위치가 둘 다 꺼져 있어")
             else {
                 CheckWorker.runNow(this)
                 toast("확인 중… 잠시 뒤 기록에 나와")
@@ -264,9 +305,36 @@ class MainActivity : Activity() {
         val mode = if (Store.smart(this) && Store.isHot(this)) "빠른 확인 중 (${Scheduler.currentIntervalMin(this)}분마다)"
         else "평소 (${Store.interval(this)}분마다)"
         val on = Store.enabled(this)
-        masterSw.isChecked = on
+        val auto = Store.autoSend(this)
+        dlSw.isChecked = on && auto
+        chkSw.isChecked = on && !auto
+        val modeTxt = if (auto) "확인 + 다운로드" else "확인만 (알림만, 다운로드 안 함)"
         status.text = if (!on) "⏸ 꺼져 있음 — 확인도 다운로드도 안 함\n보낼 앱: ${Handoff.targetLabel(this)}"
-        else "마지막 확인: $lastTxt\n다음 확인: $nextTxt · $mode\n보낼 앱: ${Handoff.targetLabel(this)}"
+        else "지금: $modeTxt\n마지막 확인: $lastTxt\n다음 확인: $nextTxt · $mode\n보낼 앱: ${Handoff.targetLabel(this)}"
+
+        kwBox.removeAllViews()
+        val kws = Store.keywords(this)
+        if (kws.isEmpty()) kwBox.addView(TextView(this).apply {
+            text = "아직 없음"
+            setPadding(0, dp(6), 0, dp(6))
+        })
+        for (k in kws) {
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            r.addView(TextView(this).apply { text = "· $k"; textSize = 16f },
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            r.addView(Button(this).apply {
+                text = "삭제"
+                isAllCaps = false
+                setOnClickListener {
+                    Store.removeKeyword(this@MainActivity, k)
+                    refresh()
+                }
+            })
+            kwBox.addView(r)
+        }
 
         listBox.removeAllViews()
         val ids = Store.streamers(this)
@@ -321,7 +389,6 @@ class MainActivity : Activity() {
             listBox.addView(r)
         }
 
-        autoBox.isChecked = Store.autoSend(this)
         bgBox.isChecked = Store.bgFlag(this)
         cmdBox.isChecked = Store.cmdMode(this)
         intervalBtn.text = "평소 확인 간격: ${Store.interval(this)}분마다 (바꾸기)"

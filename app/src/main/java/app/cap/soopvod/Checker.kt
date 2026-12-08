@@ -23,13 +23,37 @@ object Checker {
         return true
     }
 
+    /** 방제에 키워드가 있으면 알림 (한 방송에서 같은 키워드는 한 번만) */
+    private fun checkKeywords(c: Context, id: String, title: String, kws: List<String>) {
+        if (kws.isEmpty() || title.isBlank()) return
+        val norm = { x: String -> x.lowercase().filterNot { it.isWhitespace() } }
+        val t = norm(title)
+        val matched = kws.filter { k -> norm(k).let { it.isNotEmpty() && t.contains(it) } }
+        if (matched.isEmpty()) return
+        val hit = Store.kwHit(c, id)
+        val newOnes = matched.filter { it !in hit }
+        if (newOnes.isEmpty()) return
+        hit.addAll(newOnes)
+        Store.setKwHit(c, id, hit)
+        Notifier.keyword(c, id, title, newOnes)
+        Store.log(c, "$id 방제 키워드 [${newOnes.joinToString(", ")}]: $title")
+    }
+
     private fun checkOne(c: Context, id: String) {
         val now = System.currentTimeMillis()
 
-        // 1) 방송 상태 (빠른 확인 모드일 때만)
-        if (Store.smart(c)) {
-            val info = Soop.liveInfo(id)
+        // 1) 방송 상태 (빠른 확인 모드거나 방제 키워드가 있을 때)
+        val kws = Store.keywords(c)
+        val info = if (Store.smart(c) || kws.isNotEmpty()) Soop.liveInfo(id) else null
+        if (info != null) {
             Store.saveLiveInfo(c, id, info)
+            when (info.live) {
+                true -> checkKeywords(c, id, info.title, kws)
+                false -> Store.setKwHit(c, id, emptySet())
+                null -> {}
+            }
+        }
+        if (info != null && Store.smart(c)) {
             when (info.live) {
                 true -> if (!Store.wasLive(c, id)) {
                     Store.setWasLive(c, id, true)
