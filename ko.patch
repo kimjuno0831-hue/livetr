@@ -1,5 +1,5 @@
 diff --git a/lib/common/widgets/video_card/video_card_h.dart b/lib/common/widgets/video_card/video_card_h.dart
-index 0aab73f..7fd83c9 100644
+index 0aab73f4c..7fd83c950 100644
 --- a/lib/common/widgets/video_card/video_card_h.dart
 +++ b/lib/common/widgets/video_card/video_card_h.dart
 @@ -1,3 +1,5 @@
@@ -37,7 +37,7 @@ index 0aab73f..7fd83c9 100644
                  textAlign: .start,
                  style: TextStyle(
 diff --git a/lib/common/widgets/video_card/video_card_v.dart b/lib/common/widgets/video_card/video_card_v.dart
-index b382e11..b8e3b3e 100644
+index b382e1198..b8e3b3e18 100644
 --- a/lib/common/widgets/video_card/video_card_v.dart
 +++ b/lib/common/widgets/video_card/video_card_v.dart
 @@ -1,3 +1,4 @@
@@ -55,7 +55,7 @@ index b382e11..b8e3b3e 100644
                  maxLines: 2,
                  overflow: .ellipsis,
 diff --git a/lib/http/video.dart b/lib/http/video.dart
-index 0817215..b7f1a59 100644
+index 55d13b119..69587352a 100644
 --- a/lib/http/video.dart
 +++ b/lib/http/video.dart
 @@ -37,6 +37,7 @@ import 'package:PiliPlus/utils/request_utils.dart';
@@ -66,7 +66,7 @@ index 0817215..b7f1a59 100644
  import 'package:PiliPlus/utils/utils.dart';
  import 'package:PiliPlus/utils/wbi_sign.dart';
  import 'package:dio/dio.dart';
-@@ -906,6 +907,21 @@ abstract final class VideoHttp {
+@@ -907,6 +908,21 @@ abstract final class VideoHttp {
    }) async {
      final res = await Request().get("https:$subtitleUrl");
      if (res.data?['body'] case List list) {
@@ -89,7 +89,7 @@ index 0817215..b7f1a59 100644
          case .json:
            throw UnimplementedError();
 diff --git a/lib/pages/article/view.dart b/lib/pages/article/view.dart
-index c153660..0c1e939 100644
+index c15366025..0c1e939d8 100644
 --- a/lib/pages/article/view.dart
 +++ b/lib/pages/article/view.dart
 @@ -1,3 +1,4 @@
@@ -107,7 +107,7 @@ index c153660..0c1e939 100644
                      style: const TextStyle(fontSize: 17, fontWeight: .bold),
                    ),
 diff --git a/lib/pages/article/widgets/opus_content.dart b/lib/pages/article/widgets/opus_content.dart
-index 5833aa3..9b647bf 100644
+index 5833aa338..9b647bfff 100644
 --- a/lib/pages/article/widgets/opus_content.dart
 +++ b/lib/pages/article/widgets/opus_content.dart
 @@ -1,3 +1,4 @@
@@ -134,7 +134,7 @@ index 5833aa3..9b647bf 100644
                                  maxLines: 2,
                                  overflow: .ellipsis,
 diff --git a/lib/pages/article_list/widgets/item.dart b/lib/pages/article_list/widgets/item.dart
-index 7e2a60f..0d9fdf1 100644
+index 7e2a60f0f..0d9fdf14c 100644
 --- a/lib/pages/article_list/widgets/item.dart
 +++ b/lib/pages/article_list/widgets/item.dart
 @@ -1,3 +1,4 @@
@@ -161,7 +161,7 @@ index 7e2a60f..0d9fdf1 100644
                          style: TextStyle(
                            fontSize: 12,
 diff --git a/lib/pages/audio/view.dart b/lib/pages/audio/view.dart
-index 365ffcd..2ec3ff7 100644
+index 365ffcdd0..2ec3ff772 100644
 --- a/lib/pages/audio/view.dart
 +++ b/lib/pages/audio/view.dart
 @@ -1,3 +1,4 @@
@@ -179,7 +179,7 @@ index 365ffcd..2ec3ff7 100644
                            maxLines: 1,
                            overflow: TextOverflow.ellipsis,
 diff --git a/lib/pages/bubble/view.dart b/lib/pages/bubble/view.dart
-index bed20cd..f2c9fb1 100644
+index bed20cd78..f2c9fb101 100644
 --- a/lib/pages/bubble/view.dart
 +++ b/lib/pages/bubble/view.dart
 @@ -1,3 +1,4 @@
@@ -197,7 +197,7 @@ index bed20cd..f2c9fb1 100644
                      maxLines: 1,
                      overflow: .ellipsis,
 diff --git a/lib/pages/common/common_intro_controller.dart b/lib/pages/common/common_intro_controller.dart
-index 575203d..ba6c390 100644
+index 575203d7a..ba6c390a3 100644
 --- a/lib/pages/common/common_intro_controller.dart
 +++ b/lib/pages/common/common_intro_controller.dart
 @@ -1,3 +1,4 @@
@@ -218,7 +218,7 @@ index 575203d..ba6c390 100644
  
    Future<void> viewLater() async {
 diff --git a/lib/pages/danmaku/controller.dart b/lib/pages/danmaku/controller.dart
-index 456870d..8b0be5b 100644
+index 456870ddb..8b0be5b13 100644
 --- a/lib/pages/danmaku/controller.dart
 +++ b/lib/pages/danmaku/controller.dart
 @@ -4,6 +4,7 @@ import 'dart:io' show File;
@@ -284,7 +284,7 @@ index 456870d..8b0be5b 100644
          queryDanmaku(segmentIndex);
          return null;
 diff --git a/lib/pages/danmaku/view.dart b/lib/pages/danmaku/view.dart
-index aa9d44a..172dc5e 100644
+index aa9d44ab6..172dc5e68 100644
 --- a/lib/pages/danmaku/view.dart
 +++ b/lib/pages/danmaku/view.dart
 @@ -1,6 +1,7 @@
@@ -321,7 +321,7 @@ index aa9d44a..172dc5e 100644
                    ? Colors.white
                    : DmUtils.decimalToColor(e.color),
 diff --git a/lib/pages/download/download/widgets/page.dart b/lib/pages/download/download/widgets/page.dart
-index ccabb74..10e42ce 100644
+index ccabb7438..10e42ceb2 100644
 --- a/lib/pages/download/download/widgets/page.dart
 +++ b/lib/pages/download/download/widgets/page.dart
 @@ -1,3 +1,4 @@
@@ -339,7 +339,7 @@ index ccabb74..10e42ce 100644
                          textAlign: TextAlign.start,
                          style: const TextStyle(
 diff --git a/lib/pages/download/download/widgets/season.dart b/lib/pages/download/download/widgets/season.dart
-index 8de1823..ee8f9ea 100644
+index 8de1823a8..ee8f9eaf8 100644
 --- a/lib/pages/download/download/widgets/season.dart
 +++ b/lib/pages/download/download/widgets/season.dart
 @@ -1,3 +1,4 @@
@@ -357,7 +357,7 @@ index 8de1823..ee8f9ea 100644
                          textAlign: TextAlign.start,
                          style: const TextStyle(
 diff --git a/lib/pages/dynamics/widgets/additional_panel.dart b/lib/pages/dynamics/widgets/additional_panel.dart
-index c9d0e9a..08c5502 100644
+index c9d0e9a84..08c55029e 100644
 --- a/lib/pages/dynamics/widgets/additional_panel.dart
 +++ b/lib/pages/dynamics/widgets/additional_panel.dart
 @@ -1,3 +1,4 @@
@@ -393,7 +393,7 @@ index c9d0e9a..08c5502 100644
              style: const TextStyle(fontSize: 13),
            );
 diff --git a/lib/pages/dynamics/widgets/live_panel.dart b/lib/pages/dynamics/widgets/live_panel.dart
-index 2750002..109c1f4 100644
+index 2750002ef..109c1f48f 100644
 --- a/lib/pages/dynamics/widgets/live_panel.dart
 +++ b/lib/pages/dynamics/widgets/live_panel.dart
 @@ -1,3 +1,4 @@
@@ -411,7 +411,7 @@ index 2750002..109c1f4 100644
                  maxLines: isDetail ? null : 2,
                  overflow: isDetail ? null : TextOverflow.ellipsis,
 diff --git a/lib/pages/dynamics/widgets/module_panel.dart b/lib/pages/dynamics/widgets/module_panel.dart
-index 36f0d2c..07e5bfe 100644
+index 36f0d2c6b..07e5bfedd 100644
 --- a/lib/pages/dynamics/widgets/module_panel.dart
 +++ b/lib/pages/dynamics/widgets/module_panel.dart
 @@ -1,3 +1,4 @@
@@ -447,7 +447,7 @@ index 36f0d2c..07e5bfe 100644
                      style: TextStyle(
                        fontSize: theme.textTheme.titleMedium!.fontSize,
 diff --git a/lib/pages/dynamics/widgets/vote.dart b/lib/pages/dynamics/widgets/vote.dart
-index c430827..1da65d5 100644
+index c430827eb..1da65d528 100644
 --- a/lib/pages/dynamics/widgets/vote.dart
 +++ b/lib/pages/dynamics/widgets/vote.dart
 @@ -1,3 +1,4 @@
@@ -474,7 +474,7 @@ index c430827..1da65d5 100644
              style: theme.textTheme.titleSmall!.copyWith(
                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
 diff --git a/lib/pages/fav/article/widget/item.dart b/lib/pages/fav/article/widget/item.dart
-index 39a1ac3..c37f50e 100644
+index 39a1ac337..c37f50e96 100644
 --- a/lib/pages/fav/article/widget/item.dart
 +++ b/lib/pages/fav/article/widget/item.dart
 @@ -1,3 +1,4 @@
@@ -492,7 +492,7 @@ index 39a1ac3..c37f50e 100644
                              style: TextStyle(
                                fontSize: theme.textTheme.bodyMedium!.fontSize,
 diff --git a/lib/pages/fav/note/widget/item.dart b/lib/pages/fav/note/widget/item.dart
-index df56f81..db8f4f2 100644
+index df56f8161..db8f4f231 100644
 --- a/lib/pages/fav/note/widget/item.dart
 +++ b/lib/pages/fav/note/widget/item.dart
 @@ -1,3 +1,4 @@
@@ -519,7 +519,7 @@ index df56f81..db8f4f2 100644
                        maxLines: 1,
                        style: TextStyle(
 diff --git a/lib/pages/fav/video/widgets/item.dart b/lib/pages/fav/video/widgets/item.dart
-index 48e83f6..1dbf56d 100644
+index 48e83f6da..1dbf56d52 100644
 --- a/lib/pages/fav/video/widgets/item.dart
 +++ b/lib/pages/fav/video/widgets/item.dart
 @@ -1,3 +1,4 @@
@@ -546,7 +546,7 @@ index 48e83f6..1dbf56d 100644
                maxLines: 2,
                overflow: TextOverflow.ellipsis,
 diff --git a/lib/pages/fav_detail/view.dart b/lib/pages/fav_detail/view.dart
-index b74b039..af5009c 100644
+index b74b03905..af5009c5c 100644
 --- a/lib/pages/fav_detail/view.dart
 +++ b/lib/pages/fav_detail/view.dart
 @@ -1,3 +1,4 @@
@@ -582,7 +582,7 @@ index b74b039..af5009c 100644
                                style: style,
                                maxLines: 2,
 diff --git a/lib/pages/fav_detail/widget/fav_video_card.dart b/lib/pages/fav_detail/widget/fav_video_card.dart
-index fc925eb..d82f6eb 100644
+index fc925eb0c..d82f6eb37 100644
 --- a/lib/pages/fav_detail/widget/fav_video_card.dart
 +++ b/lib/pages/fav_detail/widget/fav_video_card.dart
 @@ -1,3 +1,4 @@
@@ -609,7 +609,7 @@ index fc925eb..d82f6eb 100644
                    maxLines: 2,
                    overflow: TextOverflow.ellipsis,
 diff --git a/lib/pages/history/widgets/item.dart b/lib/pages/history/widgets/item.dart
-index b118556..339a9c0 100644
+index b118556fa..339a9c002 100644
 --- a/lib/pages/history/widgets/item.dart
 +++ b/lib/pages/history/widgets/item.dart
 @@ -1,3 +1,4 @@
@@ -627,7 +627,7 @@ index b118556..339a9c0 100644
              style: TextStyle(
                fontSize: theme.textTheme.bodyMedium!.fontSize,
 diff --git a/lib/pages/later/widgets/video_card_h_later.dart b/lib/pages/later/widgets/video_card_h_later.dart
-index 8ef888b..b22a771 100644
+index 8ef888bd1..b22a7719c 100644
 --- a/lib/pages/later/widgets/video_card_h_later.dart
 +++ b/lib/pages/later/widgets/video_card_h_later.dart
 @@ -1,3 +1,4 @@
@@ -663,7 +663,7 @@ index 8ef888b..b22a771 100644
                          style: TextStyle(
                            fontSize: theme.textTheme.bodyMedium!.fontSize,
 diff --git a/lib/pages/live_room/controller.dart b/lib/pages/live_room/controller.dart
-index cd48e48..4fd92ba 100644
+index cd48e4815..4fd92bacf 100644
 --- a/lib/pages/live_room/controller.dart
 +++ b/lib/pages/live_room/controller.dart
 @@ -28,6 +28,7 @@ import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
@@ -711,7 +711,7 @@ index cd48e48..4fd92ba 100644
        }
      } catch (e, s) {
 diff --git a/lib/pages/match_info/widgets/match_info_item.dart b/lib/pages/match_info/widgets/match_info_item.dart
-index 884dfeb..3188b62 100644
+index 884dfebb5..3188b6287 100644
 --- a/lib/pages/match_info/widgets/match_info_item.dart
 +++ b/lib/pages/match_info/widgets/match_info_item.dart
 @@ -1,3 +1,4 @@
@@ -747,7 +747,7 @@ index 884dfeb..3188b62 100644
            style: const TextStyle(fontWeight: .bold, fontSize: 16),
          ),
 diff --git a/lib/pages/member/controller.dart b/lib/pages/member/controller.dart
-index ffc1c9d..5d47c35 100644
+index ffc1c9d7f..5d47c353d 100644
 --- a/lib/pages/member/controller.dart
 +++ b/lib/pages/member/controller.dart
 @@ -1,3 +1,4 @@
@@ -765,7 +765,7 @@ index ffc1c9d..5d47c35 100644
                    softWrap: false,
                    overflow: .fade,
 diff --git a/lib/pages/member_article/widget/item.dart b/lib/pages/member_article/widget/item.dart
-index 331afb7..3327ba5 100644
+index 331afb706..3327ba54e 100644
 --- a/lib/pages/member_article/widget/item.dart
 +++ b/lib/pages/member_article/widget/item.dart
 @@ -1,3 +1,4 @@
@@ -783,7 +783,7 @@ index 331afb7..3327ba5 100644
                            maxLines: 2,
                            overflow: TextOverflow.ellipsis,
 diff --git a/lib/pages/member_audio/widgets/item.dart b/lib/pages/member_audio/widgets/item.dart
-index f5688ff..927e532 100644
+index f5688ff0a..927e5327f 100644
 --- a/lib/pages/member_audio/widgets/item.dart
 +++ b/lib/pages/member_audio/widgets/item.dart
 @@ -1,3 +1,4 @@
@@ -801,7 +801,7 @@ index f5688ff..927e532 100644
                        maxLines: 2,
                        overflow: TextOverflow.ellipsis,
 diff --git a/lib/pages/member_cheese/widgets/item.dart b/lib/pages/member_cheese/widgets/item.dart
-index da59bff..a507609 100644
+index da59bffcc..a5076094d 100644
 --- a/lib/pages/member_cheese/widgets/item.dart
 +++ b/lib/pages/member_cheese/widgets/item.dart
 @@ -1,3 +1,4 @@
@@ -819,7 +819,7 @@ index da59bff..a507609 100644
            maxLines: 2,
            overflow: TextOverflow.ellipsis,
 diff --git a/lib/pages/member_favorite/widget/item.dart b/lib/pages/member_favorite/widget/item.dart
-index 3a9ce3c..fc213aa 100644
+index 3a9ce3c7e..fc213aacc 100644
 --- a/lib/pages/member_favorite/widget/item.dart
 +++ b/lib/pages/member_favorite/widget/item.dart
 @@ -1,3 +1,4 @@
@@ -837,7 +837,7 @@ index 3a9ce3c..fc213aa 100644
                        maxLines: 2,
                        overflow: TextOverflow.ellipsis,
 diff --git a/lib/pages/member_home/widgets/fav_item.dart b/lib/pages/member_home/widgets/fav_item.dart
-index ccd14fd..5147473 100644
+index ccd14fdff..5147473a1 100644
 --- a/lib/pages/member_home/widgets/fav_item.dart
 +++ b/lib/pages/member_home/widgets/fav_item.dart
 @@ -1,3 +1,4 @@
@@ -855,7 +855,7 @@ index ccd14fd..5147473 100644
                        maxLines: 2,
                        overflow: TextOverflow.ellipsis,
 diff --git a/lib/pages/member_opus/view.dart b/lib/pages/member_opus/view.dart
-index 5ee7959..925238c 100644
+index 5ee795931..925238cbd 100644
 --- a/lib/pages/member_opus/view.dart
 +++ b/lib/pages/member_opus/view.dart
 @@ -1,3 +1,4 @@
@@ -873,7 +873,7 @@ index 5ee7959..925238c 100644
                        style: TextStyle(color: colorScheme.outline),
                      ),
 diff --git a/lib/pages/member_opus/widgets/space_opus_item.dart b/lib/pages/member_opus/widgets/space_opus_item.dart
-index c5fcdbe..86d361f 100644
+index c5fcdbedf..86d361f5b 100644
 --- a/lib/pages/member_opus/widgets/space_opus_item.dart
 +++ b/lib/pages/member_opus/widgets/space_opus_item.dart
 @@ -1,3 +1,4 @@
@@ -891,7 +891,7 @@ index c5fcdbe..86d361f 100644
                    maxLines: hasPic ? 4 : 6,
                    overflow: TextOverflow.ellipsis,
 diff --git a/lib/pages/member_pgc/widgets/pgc_card_v_member_pgc.dart b/lib/pages/member_pgc/widgets/pgc_card_v_member_pgc.dart
-index 5e35206..049510b 100644
+index 5e3520641..049510b6f 100644
 --- a/lib/pages/member_pgc/widgets/pgc_card_v_member_pgc.dart
 +++ b/lib/pages/member_pgc/widgets/pgc_card_v_member_pgc.dart
 @@ -1,3 +1,4 @@
@@ -909,7 +909,7 @@ index 5e35206..049510b 100644
                  textAlign: TextAlign.start,
                  style: const TextStyle(
 diff --git a/lib/pages/member_shop/widgets/item.dart b/lib/pages/member_shop/widgets/item.dart
-index 598a874..f2690dc 100644
+index 598a87434..f2690dc7d 100644
 --- a/lib/pages/member_shop/widgets/item.dart
 +++ b/lib/pages/member_shop/widgets/item.dart
 @@ -1,3 +1,4 @@
@@ -927,7 +927,7 @@ index 598a874..f2690dc 100644
                      maxLines: 2,
                      overflow: TextOverflow.ellipsis,
 diff --git a/lib/pages/member_video/widgets/video_card_h_member_video.dart b/lib/pages/member_video/widgets/video_card_h_member_video.dart
-index 5c79de2..1149ba0 100644
+index 5c79de22d..1149ba078 100644
 --- a/lib/pages/member_video/widgets/video_card_h_member_video.dart
 +++ b/lib/pages/member_video/widgets/video_card_h_member_video.dart
 @@ -1,3 +1,4 @@
@@ -945,7 +945,7 @@ index 5c79de2..1149ba0 100644
                textAlign: TextAlign.start,
                style: TextStyle(
 diff --git a/lib/pages/msg_feed_top/like_me/view.dart b/lib/pages/msg_feed_top/like_me/view.dart
-index f9c0a94..290f9b8 100644
+index f9c0a9447..290f9b8a8 100644
 --- a/lib/pages/msg_feed_top/like_me/view.dart
 +++ b/lib/pages/msg_feed_top/like_me/view.dart
 @@ -1,3 +1,4 @@
@@ -963,7 +963,7 @@ index f9c0a94..290f9b8 100644
                maxLines: 3,
                overflow: TextOverflow.ellipsis,
 diff --git a/lib/pages/music/widget/music_video_card_h.dart b/lib/pages/music/widget/music_video_card_h.dart
-index 835156d..68315d2 100644
+index 835156d92..68315d20f 100644
 --- a/lib/pages/music/widget/music_video_card_h.dart
 +++ b/lib/pages/music/widget/music_video_card_h.dart
 @@ -1,3 +1,4 @@
@@ -981,7 +981,7 @@ index 835156d..68315d2 100644
                textAlign: TextAlign.start,
                style: const TextStyle(
 diff --git a/lib/pages/pgc/widgets/pgc_card_v.dart b/lib/pages/pgc/widgets/pgc_card_v.dart
-index e1e40dd..1c812e8 100644
+index e1e40ddf8..1c812e875 100644
 --- a/lib/pages/pgc/widgets/pgc_card_v.dart
 +++ b/lib/pages/pgc/widgets/pgc_card_v.dart
 @@ -1,3 +1,4 @@
@@ -999,7 +999,7 @@ index e1e40dd..1c812e8 100644
                textAlign: TextAlign.start,
                style: const TextStyle(
 diff --git a/lib/pages/pgc/widgets/pgc_card_v_timeline.dart b/lib/pages/pgc/widgets/pgc_card_v_timeline.dart
-index 87247eb..de8b2c2 100644
+index 87247ebb7..de8b2c2a7 100644
 --- a/lib/pages/pgc/widgets/pgc_card_v_timeline.dart
 +++ b/lib/pages/pgc/widgets/pgc_card_v_timeline.dart
 @@ -1,3 +1,4 @@
@@ -1017,7 +1017,7 @@ index 87247eb..de8b2c2 100644
                textAlign: TextAlign.start,
                style: const TextStyle(
 diff --git a/lib/pages/pgc_index/widgets/pgc_card_v_pgc_index.dart b/lib/pages/pgc_index/widgets/pgc_card_v_pgc_index.dart
-index ef0081c..9067bed 100644
+index ef0081c52..9067bed1e 100644
 --- a/lib/pages/pgc_index/widgets/pgc_card_v_pgc_index.dart
 +++ b/lib/pages/pgc_index/widgets/pgc_card_v_pgc_index.dart
 @@ -1,3 +1,4 @@
@@ -1035,7 +1035,7 @@ index ef0081c..9067bed 100644
                textAlign: TextAlign.start,
                style: const TextStyle(
 diff --git a/lib/pages/pgc_review/child/view.dart b/lib/pages/pgc_review/child/view.dart
-index 186b58f..b78d034 100644
+index 186b58fa7..b78d0340b 100644
 --- a/lib/pages/pgc_review/child/view.dart
 +++ b/lib/pages/pgc_review/child/view.dart
 @@ -1,3 +1,4 @@
@@ -1062,7 +1062,7 @@ index 186b58f..b78d034 100644
                    style: const TextStyle(height: 1.75),
                  )
 diff --git a/lib/pages/search/controller.dart b/lib/pages/search/controller.dart
-index 9904ed7..5c04883 100644
+index 9904ed791..5c048832c 100644
 --- a/lib/pages/search/controller.dart
 +++ b/lib/pages/search/controller.dart
 @@ -1,3 +1,5 @@
@@ -1088,7 +1088,7 @@ index 9904ed7..5c04883 100644
  
      if (await PiliScheme.routePushFromUrl(text, selfHandle: true)) {
 diff --git a/lib/pages/search/view.dart b/lib/pages/search/view.dart
-index 47767aa..5ccb9aa 100644
+index 47767aa83..5ccb9aa9e 100644
 --- a/lib/pages/search/view.dart
 +++ b/lib/pages/search/view.dart
 @@ -1,3 +1,7 @@
@@ -1182,7 +1182,7 @@ index 47767aa..5ccb9aa 100644
                      ),
                    )
 diff --git a/lib/pages/search/widgets/hot_keyword.dart b/lib/pages/search/widgets/hot_keyword.dart
-index f35d7f7..9b56398 100644
+index f35d7f7ea..9b5639808 100644
 --- a/lib/pages/search/widgets/hot_keyword.dart
 +++ b/lib/pages/search/widgets/hot_keyword.dart
 @@ -1,3 +1,5 @@
@@ -1212,7 +1212,7 @@ index f35d7f7..9b56398 100644
                        ),
                      ),
 diff --git a/lib/pages/search/widgets/search_text.dart b/lib/pages/search/widgets/search_text.dart
-index 0bdd836..c84066e 100644
+index 0bdd83645..c84066ef1 100644
 --- a/lib/pages/search/widgets/search_text.dart
 +++ b/lib/pages/search/widgets/search_text.dart
 @@ -1,3 +1,5 @@
@@ -1233,7 +1233,7 @@ index 0bdd836..c84066e 100644
              overflow: overflow,
              textAlign: textAlign,
 diff --git a/lib/pages/search_panel/all/widgets/activity.dart b/lib/pages/search_panel/all/widgets/activity.dart
-index fb404a5..ba5970a 100644
+index fb404a5e7..ba5970acf 100644
 --- a/lib/pages/search_panel/all/widgets/activity.dart
 +++ b/lib/pages/search_panel/all/widgets/activity.dart
 @@ -1,3 +1,4 @@
@@ -1251,7 +1251,7 @@ index fb404a5..ba5970a 100644
                              style: TextStyle(
                                fontSize: 12,
 diff --git a/lib/pages/search_panel/all/widgets/user.dart b/lib/pages/search_panel/all/widgets/user.dart
-index ad2e8fa..0a5f996 100644
+index ad2e8facb..0a5f9963f 100644
 --- a/lib/pages/search_panel/all/widgets/user.dart
 +++ b/lib/pages/search_panel/all/widgets/user.dart
 @@ -1,3 +1,4 @@
@@ -1269,7 +1269,7 @@ index ad2e8fa..0a5f996 100644
                  maxLines: 2,
                  overflow: .ellipsis,
 diff --git a/lib/pages/search_panel/article/widgets/item.dart b/lib/pages/search_panel/article/widgets/item.dart
-index d47e6d4..d21ed1d 100644
+index d47e6d447..d21ed1d7f 100644
 --- a/lib/pages/search_panel/article/widgets/item.dart
 +++ b/lib/pages/search_panel/article/widgets/item.dart
 @@ -1,3 +1,5 @@
@@ -1301,7 +1301,7 @@ index d47e6d4..d21ed1d 100644
                      Text(
                        DateFormatUtils.dateFormat(item.pubTime),
 diff --git a/lib/pages/search_panel/controller.dart b/lib/pages/search_panel/controller.dart
-index e909bd5..3c1a359 100644
+index e909bd5b0..3c1a35941 100644
 --- a/lib/pages/search_panel/controller.dart
 +++ b/lib/pages/search_panel/controller.dart
 @@ -1,4 +1,6 @@
@@ -1451,7 +1451,7 @@ index e909bd5..3c1a359 100644
      this.gaiaVtoken = gaiaVtoken;
      SmartDialog.showLoading(onDismiss: _stopTimer);
 diff --git a/lib/pages/search_panel/live/widgets/item.dart b/lib/pages/search_panel/live/widgets/item.dart
-index 23bcd09..a207147 100644
+index 23bcd094b..a20714790 100644
 --- a/lib/pages/search_panel/live/widgets/item.dart
 +++ b/lib/pages/search_panel/live/widgets/item.dart
 @@ -1,3 +1,5 @@
@@ -1482,7 +1482,7 @@ index 23bcd09..a207147 100644
              liveItem.uname!,
              maxLines: 1,
 diff --git a/lib/pages/search_panel/pgc/widgets/item.dart b/lib/pages/search_panel/pgc/widgets/item.dart
-index 8dc0199..c3b2ee6 100644
+index 8dc019943..c3b2ee642 100644
 --- a/lib/pages/search_panel/pgc/widgets/item.dart
 +++ b/lib/pages/search_panel/pgc/widgets/item.dart
 @@ -1,3 +1,5 @@
@@ -1513,7 +1513,7 @@ index 8dc0199..c3b2ee6 100644
                      Text('评分:${item.mediaScore?['score']}', style: style),
                      Text.rich(
 diff --git a/lib/pages/search_panel/user/widgets/item.dart b/lib/pages/search_panel/user/widgets/item.dart
-index 16e3127..67086eb 100644
+index 16e31270d..67086eb93 100644
 --- a/lib/pages/search_panel/user/widgets/item.dart
 +++ b/lib/pages/search_panel/user/widgets/item.dart
 @@ -1,3 +1,4 @@
@@ -1531,7 +1531,7 @@ index 16e3127..67086eb 100644
                      style: style,
                    ),
 diff --git a/lib/pages/search_panel/video/view.dart b/lib/pages/search_panel/video/view.dart
-index f7c3a3b..6c56551 100644
+index f7c3a3b16..6c565512f 100644
 --- a/lib/pages/search_panel/video/view.dart
 +++ b/lib/pages/search_panel/video/view.dart
 @@ -72,15 +72,30 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
@@ -1657,7 +1657,7 @@ index f7c3a3b..6c56551 100644
 +  );
 +}
 diff --git a/lib/pages/setting/models/dm_settings.dart b/lib/pages/setting/models/dm_settings.dart
-index f59e090..7fa7136 100644
+index f59e09033..7fa7136dc 100644
 --- a/lib/pages/setting/models/dm_settings.dart
 +++ b/lib/pages/setting/models/dm_settings.dart
 @@ -1,6 +1,7 @@
@@ -1677,7 +1677,7 @@ index f59e090..7fa7136 100644
      title: '弹幕开关',
      subtitle: '是否展示弹幕',
 diff --git a/lib/pages/setting/models/play_settings.dart b/lib/pages/setting/models/play_settings.dart
-index ae0d6cf..fe6542a 100644
+index ae0d6cfb1..fe6542ad9 100644
 --- a/lib/pages/setting/models/play_settings.dart
 +++ b/lib/pages/setting/models/play_settings.dart
 @@ -73,7 +73,7 @@ List<SettingsModel> get playSettings => [
@@ -1690,7 +1690,7 @@ index ae0d6cf..fe6542a 100644
    const SwitchModel(
      title: '全屏显示锁定按钮',
 diff --git a/lib/pages/setting/view.dart b/lib/pages/setting/view.dart
-index 33db078..1989d33 100644
+index 33db07860..1989d3396 100644
 --- a/lib/pages/setting/view.dart
 +++ b/lib/pages/setting/view.dart
 @@ -66,7 +66,7 @@ class _SettingPageState extends State<SettingPage> {
@@ -1703,7 +1703,7 @@ index 33db078..1989d33 100644
      ),
      _SettingsModel(
 diff --git a/lib/pages/subscription/widgets/item.dart b/lib/pages/subscription/widgets/item.dart
-index fc05701..ac03c4d 100644
+index fc0570181..ac03c4d4b 100644
 --- a/lib/pages/subscription/widgets/item.dart
 +++ b/lib/pages/subscription/widgets/item.dart
 @@ -1,3 +1,4 @@
@@ -1721,7 +1721,7 @@ index fc05701..ac03c4d 100644
                    maxLines: 2,
                    overflow: TextOverflow.ellipsis,
 diff --git a/lib/pages/subscription_detail/view.dart b/lib/pages/subscription_detail/view.dart
-index f29c93d..0042f1c 100644
+index f29c93d2e..0042f1c30 100644
 --- a/lib/pages/subscription_detail/view.dart
 +++ b/lib/pages/subscription_detail/view.dart
 @@ -1,3 +1,4 @@
@@ -1748,7 +1748,7 @@ index f29c93d..0042f1c 100644
                          maxLines: 2,
                          overflow: TextOverflow.ellipsis,
 diff --git a/lib/pages/subscription_detail/widget/sub_video_card.dart b/lib/pages/subscription_detail/widget/sub_video_card.dart
-index af4f44f..d26faed 100644
+index af4f44f06..d26faedf4 100644
 --- a/lib/pages/subscription_detail/widget/sub_video_card.dart
 +++ b/lib/pages/subscription_detail/widget/sub_video_card.dart
 @@ -1,3 +1,4 @@
@@ -1766,7 +1766,7 @@ index af4f44f..d26faed 100644
                textAlign: TextAlign.start,
                style: const TextStyle(
 diff --git a/lib/pages/video/ai_conclusion/view.dart b/lib/pages/video/ai_conclusion/view.dart
-index a44770c..8c263be 100644
+index cbdc4cf30..9922057b9 100644
 --- a/lib/pages/video/ai_conclusion/view.dart
 +++ b/lib/pages/video/ai_conclusion/view.dart
 @@ -1,3 +1,4 @@
@@ -1793,15 +1793,16 @@ index a44770c..8c263be 100644
                          style: const TextStyle(
                            fontSize: 14,
 diff --git a/lib/pages/video/controller.dart b/lib/pages/video/controller.dart
-index b76dbad..2af9bba 100644
+index 54f7a6ff5..bfcaa44e3 100644
 --- a/lib/pages/video/controller.dart
 +++ b/lib/pages/video/controller.dart
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,5 @@
++import 'package:PiliPlus/ko/ko_diag.dart';
 +import 'package:PiliPlus/ko/ko_translate.dart';
  import 'dart:async';
  import 'dart:io' show Platform;
  import 'dart:math' show min;
-@@ -377,6 +378,8 @@ class VideoDetailController extends GetxController
+@@ -377,6 +379,8 @@ class VideoDetailController extends GetxController
    @override
    void onInit() {
      super.onInit();
@@ -1810,7 +1811,49 @@ index b76dbad..2af9bba 100644
      args = Get.arguments;
      videoType = args['videoType'];
      if (videoType == VideoType.pgc) {
-@@ -1039,6 +1042,18 @@ class VideoDetailController extends GetxController
+@@ -875,7 +879,13 @@ class VideoDetailController extends GetxController
+       preferCodecs = isWiFi ? Pref.preferCodecs : Pref.preferCodecsCellular;
+     }
+ 
++    // 한국어 번역: 재생 진단 시작
++    KoDiag.begin(
++      '$bvid · cid ${cid.value} · ${(_actualVideoType ?? videoType).name}',
++      reload: () => queryVideoUrl(fromReset: true),
++    );
+     final result = await _getVideoUrl(VideoQuality.hdrVivid.code);
++    KoDiag.apiDone(result is Success, result.toString());
+ 
+     if (result case Success(:final response)) {
+       data = response;
+@@ -940,6 +950,11 @@ class VideoDetailController extends GetxController
+           _setVideoHeight();
+           currentDecodeFormats = VideoDecodeFormatType.AVC;
+           currentVideoQa.value = videoQuality;
++          KoDiag.media(
++            qa: videoQuality.desc,
++            codec: 'avc1 (durl)',
++            videoUrl: videoUrl,
++          );
+           await initPlayerIfNeeded(autoFullScreenFlag);
+           return;
+         } else {
+@@ -993,6 +1008,15 @@ class VideoDetailController extends GetxController
+       } else {
+         audioUrl = '';
+       }
++      KoDiag.media(
++        qa: currentVideoQa.value?.desc,
++        codec: firstVideo.codecs,
++        videoBw: firstVideo.bandWidth,
++        audioBw: firstAudio?.bandWidth,
++        videoUrl: videoUrl,
++        audioUrl: audioUrl,
++        sample: firstVideo,
++      );
+       await initPlayerIfNeeded(autoFullScreenFlag);
+     } else {
+       _autoPlay.value = false;
+@@ -1047,6 +1071,18 @@ class VideoDetailController extends GetxController
    late final showVP = true.obs;
    late final viewPointList = <ViewPointSegment>[].obs;
  
@@ -1829,7 +1872,7 @@ index b76dbad..2af9bba 100644
    // 设定字幕轨道
    Future<void> setSubtitle(int index) async {
      if (index <= 0) {
-@@ -1246,6 +1261,7 @@ class VideoDetailController extends GetxController
+@@ -1254,6 +1290,7 @@ class VideoDetailController extends GetxController
  
    @override
    void onClose() {
@@ -1838,7 +1881,7 @@ index b76dbad..2af9bba 100644
      if (isFileSource) {
        cacheLocalProgress();
 diff --git a/lib/pages/video/introduction/local/view.dart b/lib/pages/video/introduction/local/view.dart
-index 76433c2..517f8ee 100644
+index 76433c2d5..517f8ee06 100644
 --- a/lib/pages/video/introduction/local/view.dart
 +++ b/lib/pages/video/introduction/local/view.dart
 @@ -1,3 +1,4 @@
@@ -1856,7 +1899,7 @@ index 76433c2..517f8ee 100644
                                textAlign: TextAlign.start,
                                style: TextStyle(
 diff --git a/lib/pages/video/introduction/pgc/view.dart b/lib/pages/video/introduction/pgc/view.dart
-index a4002b8..5f0ec2b 100644
+index a4002b8b7..5f0ec2b08 100644
 --- a/lib/pages/video/introduction/pgc/view.dart
 +++ b/lib/pages/video/introduction/pgc/view.dart
 @@ -1,3 +1,4 @@
@@ -1899,7 +1942,7 @@ index a4002b8..5f0ec2b 100644
              style: TextStyle(
                fontSize: 13,
 diff --git a/lib/pages/video/introduction/pgc/widgets/intro_detail.dart b/lib/pages/video/introduction/pgc/widgets/intro_detail.dart
-index 6c9878c..9439cdf 100644
+index 6c9878c2a..9439cdf5e 100644
 --- a/lib/pages/video/introduction/pgc/widgets/intro_detail.dart
 +++ b/lib/pages/video/introduction/pgc/widgets/intro_detail.dart
 @@ -1,3 +1,4 @@
@@ -1917,7 +1960,7 @@ index 6c9878c..9439cdf 100644
                style: smallTitle,
              ),
 diff --git a/lib/pages/video/introduction/ugc/controller.dart b/lib/pages/video/introduction/ugc/controller.dart
-index fb6a999..7851693 100644
+index fb6a999d7..7851693e7 100644
 --- a/lib/pages/video/introduction/ugc/controller.dart
 +++ b/lib/pages/video/introduction/ugc/controller.dart
 @@ -1,3 +1,4 @@
@@ -1935,7 +1978,7 @@ index fb6a999..7851693 100644
          if (videoDetailCtr.cover.value.isEmpty ||
              (videoDetailCtr.videoUrl.isNullOrEmpty &&
 diff --git a/lib/pages/video/introduction/ugc/view.dart b/lib/pages/video/introduction/ugc/view.dart
-index cb0b3df..82b950e 100644
+index 76ecde93e..2d63b6795 100644
 --- a/lib/pages/video/introduction/ugc/view.dart
 +++ b/lib/pages/video/introduction/ugc/view.dart
 @@ -1,3 +1,6 @@
@@ -2023,7 +2066,7 @@ index cb0b3df..82b950e 100644
              urlRegExp,
              onMatch: (Match match) {
                final matchStr = match[0]!;
-@@ -876,7 +910,7 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
+@@ -875,7 +909,7 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
                        : null,
                  ),
                ),
@@ -2033,7 +2076,7 @@ index cb0b3df..82b950e 100644
                  style: TextStyle(fontSize: 12, color: colorScheme.outline),
                ),
 diff --git a/lib/pages/video/medialist/view.dart b/lib/pages/video/medialist/view.dart
-index cb92f34..e6a0342 100644
+index cb92f3475..e6a0342d2 100644
 --- a/lib/pages/video/medialist/view.dart
 +++ b/lib/pages/video/medialist/view.dart
 @@ -1,3 +1,4 @@
@@ -2060,7 +2103,7 @@ index cb92f34..e6a0342 100644
                                  maxLines: 2,
                                  overflow: TextOverflow.ellipsis,
 diff --git a/lib/pages/video/note/view.dart b/lib/pages/video/note/view.dart
-index 0effb36..e2c594b 100644
+index 0effb3601..e2c594b57 100644
 --- a/lib/pages/video/note/view.dart
 +++ b/lib/pages/video/note/view.dart
 @@ -1,3 +1,4 @@
@@ -2078,7 +2121,7 @@ index 0effb36..e2c594b 100644
                          style: TextStyle(
                            height: 1.75,
 diff --git a/lib/pages/video/reply/view.dart b/lib/pages/video/reply/view.dart
-index 3325732..45fad13 100644
+index 332573203..45fad130b 100644
 --- a/lib/pages/video/reply/view.dart
 +++ b/lib/pages/video/reply/view.dart
 @@ -1,3 +1,4 @@
@@ -2123,7 +2166,7 @@ index 3325732..45fad13 100644
                      );
                    }),
 diff --git a/lib/pages/video/reply/vote/reply_vote_item.dart b/lib/pages/video/reply/vote/reply_vote_item.dart
-index 3deb156..8ab0b35 100644
+index 3deb156ff..8ab0b353d 100644
 --- a/lib/pages/video/reply/vote/reply_vote_item.dart
 +++ b/lib/pages/video/reply/vote/reply_vote_item.dart
 @@ -1,3 +1,4 @@
@@ -2141,7 +2184,7 @@ index 3deb156..8ab0b35 100644
                    '${NumUtils.numFormat(voteCard.count.toInt())}人参与',
                    maxLines: 1,
 diff --git a/lib/pages/video/reply/widgets/reply_item_grpc.dart b/lib/pages/video/reply/widgets/reply_item_grpc.dart
-index e6ccd65..3daaf69 100644
+index cc554d272..398e9506e 100644
 --- a/lib/pages/video/reply/widgets/reply_item_grpc.dart
 +++ b/lib/pages/video/reply/widgets/reply_item_grpc.dart
 @@ -1,3 +1,6 @@
@@ -2314,7 +2357,7 @@ index e6ccd65..3daaf69 100644
              onTap: () {
                Get.back();
 diff --git a/lib/pages/video/view_point/view.dart b/lib/pages/video/view_point/view.dart
-index dcc46c5..146f108 100644
+index 3bad9ec23..d13d8de9a 100644
 --- a/lib/pages/video/view_point/view.dart
 +++ b/lib/pages/video/view_point/view.dart
 @@ -1,3 +1,4 @@
@@ -2322,7 +2365,7 @@ index dcc46c5..146f108 100644
  import 'package:PiliPlus/common/style.dart';
  import 'package:PiliPlus/common/widgets/button/icon_button.dart';
  import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
-@@ -143,7 +144,7 @@ class _ViewPointsPageState extends State<ViewPointsPage>
+@@ -140,7 +141,7 @@ class _ViewPointsPageState extends State<ViewPointsPage>
                    mainAxisSize: MainAxisSize.min,
                    crossAxisAlignment: CrossAxisAlignment.start,
                    children: [
@@ -2332,7 +2375,7 @@ index dcc46c5..146f108 100644
                        maxLines: 2,
                        overflow: TextOverflow.ellipsis,
 diff --git a/lib/pages/video/widgets/header_control.dart b/lib/pages/video/widgets/header_control.dart
-index 588334a..6a08022 100644
+index 588334a60..6a080227a 100644
 --- a/lib/pages/video/widgets/header_control.dart
 +++ b/lib/pages/video/widgets/header_control.dart
 @@ -1,3 +1,6 @@
@@ -2426,34 +2469,114 @@ index 588334a..6a08022 100644
                    width: btnWidth,
                    height: btnHeight,
 diff --git a/lib/plugin/pl_player/controller.dart b/lib/plugin/pl_player/controller.dart
-index b5b5626..085ca09 100644
+index f5b5ea176..f1699f140 100644
 --- a/lib/plugin/pl_player/controller.dart
 +++ b/lib/plugin/pl_player/controller.dart
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,5 @@
++import 'package:PiliPlus/ko/ko_diag.dart';
 +import 'package:PiliPlus/ko/ko_translate.dart';
  import 'dart:async' show StreamSubscription, Timer;
  import 'dart:convert' show ascii, utf8;
  import 'dart:io' show Platform;
-@@ -1101,6 +1102,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+@@ -852,7 +854,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+ 
+     final player = await Player.create(
+       configuration: PlayerConfiguration(
+-        logLevel: kDebugMode ? .warn : .error,
++        // 한국어 번역 빌드: 재생 진단용으로 경고까지 받음
++        logLevel: .warn,
+         options: opt,
+       ),
+     );
+@@ -946,6 +949,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+     }
+ 
+     assert(!isLive || seekTo == null);
++    // 한국어 번역: 재생 진단
++    final diagPlayer = player;
++    KoDiag.onOpen(
++      prop: (k) => diagPlayer.getProperty(k),
++      refresh: () => refreshPlayer(),
++      isLive: isLive || dataSource is FileSource,
++    );
+     await player.open(
+       Media(
+         video,
+@@ -960,6 +970,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+     if (dataSource is FileSource) {
+       return null;
+     }
++    if (!isLive) KoDiag.ev('플레이어 다시 열기');
+     if (_videoPlayerController case final ctr? when (ctr.current.isNotEmpty)) {
+       var media = ctr.current.last;
+       if (!isLive) media = media.copyWith(start: ctr.state.position);
+@@ -1029,6 +1040,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+     _subscriptions = [
+       /// playing
+       stream.playing.listen((bool playing) {
++        KoDiag.onPlaying(playing);
+         if (playing) {
+           playerStatus = .playing;
+           _stopWakeLockTimer();
+@@ -1075,6 +1087,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+ 
+       /// position
+       stream.position.listen((Duration position) {
++        KoDiag.onPosition(position);
+         final posInSeconds = position.inSeconds;
+ 
+         if (posInSeconds != this.position.value) {
+@@ -1100,13 +1113,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
        }),
        stream.buffering.listen((bool buffering) {
          isBuffering.value = buffering;
 +        // 한국어 번역: 영상 로딩 중엔 번역 요청을 멈춰서 재생 먼저
 +        KoTr.onPlayerBuffering(buffering);
++        KoDiag.onBuffering(buffering);
          if (!playerStatus.isCompleted) {
            _stopWakeLockTimer();
            _updatePlaybackState();
+         }
+       }),
+-      if (kDebugMode)
+-        stream.log.listen(((PlayerLog log) {
++      stream.log.listen(((PlayerLog log) {
++          // 한국어 번역: 재생 진단 기록
++          KoDiag.mpvLog(log.level, log.prefix, log.text);
++          if (!kDebugMode) return;
+           if (log.level == 'error' || log.level == 'fatal') {
+             Utils.reportError(
+               '${log.level}: ${log.prefix}: ${log.text}\n${player.state.playlist}',
+@@ -1117,6 +1135,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+           }
+         })),
+       stream.error.listen((String event) {
++        if (!isLive) KoDiag.onError(event);
+         if (dataSource is FileSource &&
+             event.startsWith("Failed to open file")) {
+           return;
 diff --git a/lib/plugin/pl_player/view/view.dart b/lib/plugin/pl_player/view/view.dart
-index e44e288..65db8a1 100644
+index ce310503e..753024bb9 100644
 --- a/lib/plugin/pl_player/view/view.dart
 +++ b/lib/plugin/pl_player/view/view.dart
-@@ -1,3 +1,5 @@
+@@ -1,3 +1,6 @@
++import 'package:PiliPlus/ko/ko_diag.dart';
 +import 'package:PiliPlus/ko/ko_fix.dart';
 +import 'package:PiliPlus/ko/ko_translate.dart';
  import 'dart:async';
  import 'dart:io';
  import 'dart:math' as math;
-@@ -2263,7 +2265,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
+@@ -1926,6 +1929,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
+           }
+         }),
+ 
++        // 한국어 번역: 재생 문제가 생기면 원인을 바로 보여줌
++        if (!isLive) const KoDiagBadge(),
++
+         /// 点击 快进/快退
+         if (!isLive)
+           Obx(() {
+@@ -2260,7 +2266,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
  
      final seekOffset = _getValidOffset(item.content.text);
  
@@ -2466,7 +2589,7 @@ index e44e288..65db8a1 100644
  
      final top = dy + item.height + _triangleHeight + 2;
  
-@@ -2338,6 +2344,14 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
+@@ -2335,6 +2345,14 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                  ),
                  onTap: () => Utils.copyText(item.content.text),
                ),
@@ -2481,7 +2604,7 @@ index e44e288..65db8a1 100644
                if (item.content.selfSend)
                  _dmActionItem(
                    const Icon(
-@@ -2393,6 +2407,14 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
+@@ -2388,6 +2406,14 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                  ),
                  onTap: () => Utils.copyText(item.content.text),
                ),
@@ -2497,7 +2620,7 @@ index e44e288..65db8a1 100644
                  const Icon(
                    size: 20,
 diff --git a/lib/utils/storage_pref.dart b/lib/utils/storage_pref.dart
-index a9569ef..4b7659b 100644
+index a9569ef58..4b7659b3d 100644
 --- a/lib/utils/storage_pref.dart
 +++ b/lib/utils/storage_pref.dart
 @@ -674,7 +674,7 @@ abstract final class Pref {
