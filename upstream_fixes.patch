@@ -1,0 +1,1048 @@
+diff --git a/lib/http/video.dart b/lib/http/video.dart
+index 0817215ad..55d13b119 100644
+--- a/lib/http/video.dart
++++ b/lib/http/video.dart
+@@ -223,76 +223,45 @@ abstract final class VideoHttp {
+     required VideoType videoType,
+     String? language,
+     bool voiceBalance = false,
++    bool fallback = false,
+   }) async {
+-    final Map<String, dynamic> params;
+-    Map<String, dynamic>? data;
+-
+-    switch (videoType) {
+-      case .ugc || .pugv:
+-        final dmImgStr = Utils.base64EncodeRandomString(16, 64);
+-        final dmCoverImgStr = Utils.base64EncodeRandomString(32, 128);
+-        params = await WbiSign.makSign({
+-          'avid': ?avid,
+-          'bvid': ?bvid,
+-          'ep_id': ?epid,
+-          'season_id': ?seasonId,
+-          'cid': cid,
+-          'qn': qn,
+-          // 获取所有格式的视频
+-          'fnval': 4048,
+-          'fourk': 1,
+-          'fnver': 0,
+-          'voice_balance': voiceBalance ? 1 : 0,
+-          'gaia_source': 'pre-load',
+-          'isGaiaAvoided': true,
+-          'web_location': 1315873,
+-          if (videoType == .pugv) ...const {
+-            'biz_type': 'pugv',
+-            'scene': 'normal',
+-            'from_client': 'BROWSER',
+-            'drm_tech_type': 0,
+-            'app_id': 100,
+-          },
+-          // 免登录查看1080p
+-          if (tryLook) 'try_look': 1,
+-          'dm_img_list': '[]',
+-          'dm_img_str': dmImgStr,
+-          'dm_cover_img_str': dmCoverImgStr,
+-          'dm_img_inter': '{"ds":[],"wh":[0,0,0],"of":[0,0,0]}',
+-          'cur_language': ?language,
+-        });
+-      case .pgc:
+-        final video = Accounts.video;
+-        params = await WbiSign.makSign({
+-          'x-bili-locale-json':
+-              '{"c_locale":{"language":"zh-Hans"},"always_translate":false}',
+-          'x-bili-device-req-json': '{"platform":"web","device":"pc","spmid":"666.25","mobi_app":"web_cn"}',
+-          if (video.isLogin) 'csrf': video.csrf,
+-        });
+-        data = {
+-          "scene": "normal",
+-          "video_index": {
+-            "bvid": null,
+-            "cid": null,
+-            "ogv_season_id": seasonId,
+-            "ogv_episode_id": epid,
+-          },
+-          "video_param": {"qn": qn},
+-          "player_param": const {
+-            "fnver": 0,
+-            "fnval": 4048,
+-            "drm_tech_type": 0,
+-            "app_id": 100,
+-          },
+-        };
+-    }
++    final dmImgStr = Utils.base64EncodeRandomString(16, 64);
++    final dmCoverImgStr = Utils.base64EncodeRandomString(32, 128);
++    final params = await WbiSign.makSign({
++      'avid': ?avid,
++      'bvid': ?bvid,
++      'ep_id': ?epid,
++      'season_id': ?seasonId,
++      'cid': cid,
++      'qn': qn,
++      // 获取所有格式的视频
++      'fnval': 4048,
++      'fourk': 1,
++      'fnver': 0,
++      'voice_balance': voiceBalance ? 1 : 0,
++      'gaia_source': 'pre-load',
++      'isGaiaAvoided': true,
++      'web_location': 1315873,
++      if (videoType != .ugc && !fallback) ...{
++        'biz_type': ?videoType.bizType,
++        'scene': 'normal',
++        'from_client': 'BROWSER',
++        'drm_tech_type': 0,
++        'app_id': 100,
++      },
++      // 免登录查看1080p
++      if (tryLook) 'try_look': 1,
++      'dm_img_list': '[]',
++      'dm_img_str': dmImgStr,
++      'dm_cover_img_str': dmCoverImgStr,
++      'dm_img_inter': '{"ds":[],"wh":[0,0,0],"of":[0,0,0]}',
++      'cur_language': ?language,
++    });
+ 
+     try {
+-      final res = await Request().request(
+-        videoType.api,
+-        data: data,
++      final res = await Request().get(
++        fallback ? videoType.fallbackApi : videoType.api,
+         queryParameters: params,
+-        options: Options(method: videoType.method),
+       );
+ 
+       if (res.data['code'] == 0) {
+@@ -301,7 +270,8 @@ abstract final class VideoHttp {
+           case .ugc:
+             data = PlayUrlModel.fromJson(res.data['data']);
+ 
+-          case .pgc || .pugv:
++          // ogv
++          case .pgc || .pugv when !fallback:
+             final result = res.data['data'];
+             final videoInfo = result['video_info'];
+             if (videoInfo != null) {
+@@ -312,12 +282,40 @@ abstract final class VideoHttp {
+                     progress['current_watch_progress'] ??
+                     progress['current_progress'];
+               }
++            } else if (result['arc']?['is_drm'] == true) {
++              return await videoUrl(
++                avid: avid,
++                bvid: bvid,
++                cid: cid,
++                qn: qn,
++                epid: epid,
++                seasonId: seasonId,
++                tryLook: tryLook,
++                videoType: videoType,
++                language: language,
++                voiceBalance: voiceBalance,
++                fallback: true,
++              );
+             } else {
+               final reason = result['not_playable_reason'];
+               if (reason != null) {
+                 return Error(_parseVideoErr(reason['code'], reason['message']));
++              } else {
++                return Error(result.toString());
+               }
+             }
++
++          case .pgc:
++            final result = res.data['result'];
++            data = PlayUrlModel.fromJson(result['video_info'])
++              ..lastPlayTime =
++                  result['play_view_business_info']?['user_status']?['watch_progress']?['current_watch_progress'];
++
++          case .pugv:
++            final result = res.data['data'];
++            data = PlayUrlModel.fromJson(result)
++              ..lastPlayTime =
++                  result['play_view_business_info']?['user_status']?['watch_progress']?['current_watch_progress'];
+         }
+         return Success(data);
+       } else if (epid != null && videoType == .ugc) {
+@@ -330,6 +328,9 @@ abstract final class VideoHttp {
+           seasonId: seasonId,
+           tryLook: tryLook,
+           videoType: .pgc,
++          language: language,
++          voiceBalance: voiceBalance,
++          fallback: fallback,
+         );
+       }
+       return Error(_parseVideoErr(res.data['code'], res.data['message']));
+diff --git a/lib/models/common/audio_normalization.dart b/lib/models/common/audio_normalization.dart
+index 20f9b3c04..2f6ef316f 100644
+--- a/lib/models/common/audio_normalization.dart
++++ b/lib/models/common/audio_normalization.dart
+@@ -1,7 +1,9 @@
+ import 'dart:io' show Platform;
++import 'dart:math' as math;
+ 
+ import 'package:PiliPlus/models/video/play/url.dart' show Volume;
+ import 'package:PiliPlus/utils/storage_pref.dart';
++import 'package:media_kit/media_kit.dart' show Player;
+ 
+ enum AudioNormalization {
+   disable('禁用'),
+@@ -78,4 +80,55 @@ mixin AudioNormalizationMixin {
+     }
+     return {_kNormalizationKey: audioNormalization};
+   }
++
++  String? _alimiter;
++
++  /// mpv 的 volume 属性是三次方曲线（`gain = (volume / 100) ^ 3`），且这层
++  /// 增益直接乘在 PCM 样值上：200% 就是 8 倍（+18dB），300% 是 27 倍
++  /// （+28.6dB）。B 站音频峰值本就接近满刻度，放大后越过 0dBFS 被硬削波，
++  /// 听感就是粗糙、发闷、带毛刺。
++  ///
++  /// 这里让 mpv 的 volume 恒 <= 100，把 >100% 的增益挪进 af 滤镜链，用
++  /// alimiter 自身的 level_in 放大、再限幅在 0dBFS 以内。增益按 mpv 原来的
++  /// 三次方曲线换算，听感响度与旧版一致，只是不再破音。
++  ///
++  /// 只用 alimiter 是因为 Android 版 media_kit 自带的 libmpv 只编进了
++  /// alimiter / aresample / equalizer / dynaudnorm / loudnorm 几个音频滤镜，
++  /// 没有 libavfilter 的 volume 滤镜，用它会导致整条音频链初始化失败（静音）。
++  ///
++  /// mpv 的 af 链作用在 lavfi-complex（音频归一化）之后、实际输出之前
++  /// （见 mpv 手册 --lavfi-complex 一节），两层互不冲突。
++  ///
++  /// [volume] 为线性倍数，1.0 即 100%
++  Future<void>? setVolumeCapped(Player? player, double volume) {
++    assert(volume >= 0);
++    if (player == null) return null;
++    final boost = _boostAf(volume);
++    if (boost == null) {
++      if (_alimiter != null) {
++        player.setProperty('af', '');
++        _alimiter = null;
++      }
++      return player.setVolume(volume * 100);
++    } else {
++      // 拖动音量时增益连续变化，重建滤镜链开销偏大，
++      // 增益按 0.5dB 取整，值未变化时跳过
++      if (_alimiter != boost) {
++        player.setProperty('af', boost);
++        _alimiter = boost;
++      }
++      return player.setVolume(100);
++    }
++  }
++
++  /// [volume] > 1.0 时返回防削波的增益滤镜串，否则返回 null。
++  ///
++  /// level=0 关闭 alimiter 的自动电平（不做归一化），limit=1 即 0dBFS。
++  static String? _boostAf(double volume) {
++    if (volume <= 1.0) return null;
++    // mpv 的音量是三次方曲线：gain = v^3
++    final db = (60 * math.log(volume) / math.ln10 * 2).round() / 2;
++    final gain = math.pow(10, db / 20).toDouble();
++    return 'alimiter=level_in=${gain.toStringAsFixed(3)}:limit=1:level=0';
++  }
+ }
+diff --git a/lib/models/common/video/video_type.dart b/lib/models/common/video/video_type.dart
+index a65bf48ec..fe9bf2985 100644
+--- a/lib/models/common/video/video_type.dart
++++ b/lib/models/common/video/video_type.dart
+@@ -4,28 +4,34 @@ enum VideoType {
+   ugc(
+     type: 3,
+     api: Api.ugcUrl,
++    fallbackApi: Api.ugcUrl,
+   ),
+   pgc(
+     type: 4,
+     api: Api.ogvUrl,
+-    method: 'POST',
++    fallbackApi: Api.pgcUrl,
++    bizType: 'ogv',
+   ),
+   pugv(
+     type: 10,
+     replyType: 33,
+     api: Api.ogvUrl,
++    fallbackApi: Api.pugvUrl,
++    bizType: 'pugv',
+   ),
+   ;
+ 
+   final int type;
+   final String api;
+-  final String method;
++  final String fallbackApi;
+   final int replyType;
++  final String? bizType;
+ 
+   const VideoType({
+     required this.api,
++    required this.fallbackApi,
+     required this.type,
+-    this.method = 'GET',
+     this.replyType = 1,
++    this.bizType,
+   });
+ }
+diff --git a/lib/pages/audio/controller.dart b/lib/pages/audio/controller.dart
+index 4878d7edc..37d9bf84a 100644
+--- a/lib/pages/audio/controller.dart
++++ b/lib/pages/audio/controller.dart
+@@ -143,14 +143,14 @@ class AudioController extends GetxController
+       _lastVolume = null;
+     }
+     desktopVolume.value = volume;
+-    player?.setVolume(volume * 100);
++    setVolumeCapped(player, volume);
+   }
+ 
+   void syncVolume([_]) {
+     final volume = desktopVolume.value;
+     PlPlayerController.instance
+       ?..volume.value = volume
+-      ..videoPlayerController?.setVolume(volume * 100);
++      ..setVolumeCapped(player, volume);
+     GStorage.setting.put(SettingBoxKey.desktopVolume, volume.toPrecision(3));
+   }
+ 
+@@ -392,9 +392,6 @@ class AudioController extends GetxController
+       configuration: PlayerConfiguration(
+         options: {
+           if (Platform.isAndroid) 'ao': Pref.audioOutput,
+-          'volume': PlatformUtils.isDesktop
+-              ? (desktopVolume.value * 100).toString()
+-              : Pref.playerVolume.toString(),
+           ...Pref.initBuffer(),
+         },
+       ),
+@@ -404,6 +401,11 @@ class AudioController extends GetxController
+       player = null;
+       return;
+     }
++    // >100% 的音量走 af 增益+限幅，避免直接放大 mpv volume 导致削波
++    await setVolumeCapped(
++      player,
++      PlatformUtils.isDesktop ? desktopVolume.value : Pref.playerVolume / 100,
++    );
+     final stream = player!.stream;
+     _subscriptions = [
+       stream.position.listen((position) {
+@@ -807,8 +809,7 @@ class AudioController extends GetxController
+   int? get timeLength => player?.state.duration.inMilliseconds ?? 0;
+ 
+   @override
+-  Future<void>? seekTo(Duration duration, {required bool isSeek}) =>
+-      onSeek(duration);
++  Future<void>? seekTo(Duration duration) => onSeek(duration);
+ 
+   @override
+   bool get autoPlay => true;
+diff --git a/lib/pages/sponsor_block/block_mixin.dart b/lib/pages/sponsor_block/block_mixin.dart
+index 21bb02ddb..e8c95e90f 100644
+--- a/lib/pages/sponsor_block/block_mixin.dart
++++ b/lib/pages/sponsor_block/block_mixin.dart
+@@ -94,12 +94,12 @@ mixin BlockMixin on GetxController {
+             if (msPos <= item.segment.$1 && item.segment.$1 <= msPos + 1000) {
+               switch (item.skipType) {
+                 case SkipType.alwaysSkip:
+-                  onSkip(item, isSeek: false);
++                  onSkip(item);
+                   break;
+                 case SkipType.skipOnce:
+                   if (!item.hasSkipped) {
+                     item.hasSkipped = true;
+-                    onSkip(item, isSeek: false);
++                    onSkip(item);
+                   }
+                   break;
+                 case SkipType.skipManually:
+@@ -241,7 +241,7 @@ mixin BlockMixin on GetxController {
+     }
+   }
+ 
+-  Future<void>? seekTo(Duration duration, {required bool isSeek});
++  Future<void>? seekTo(Duration duration);
+ 
+   void _skipToast(SegmentModel item) {
+     if (autoPlay && Pref.blockToast) {
+@@ -252,16 +252,9 @@ mixin BlockMixin on GetxController {
+     }
+   }
+ 
+-  Future<void> onSkip(
+-    SegmentModel item, {
+-    bool isSkip = true,
+-    bool isSeek = true,
+-  }) async {
++  Future<void> onSkip(SegmentModel item, {bool isSkip = true}) async {
+     try {
+-      await seekTo(
+-        Duration(milliseconds: item.segment.$2),
+-        isSeek: isSeek,
+-      );
++      await seekTo(Duration(milliseconds: item.segment.$2));
+       if (isSkip) {
+         _skipToast(item);
+       } else {
+@@ -435,7 +428,6 @@ mixin BlockMixin on GetxController {
+                             onSkip(
+                               item,
+                               isSkip: item.skipType != SkipType.showOnly,
+-                              isSeek: false,
+                             );
+                           },
+                           style: IconButton.styleFrom(
+diff --git a/lib/pages/video/ai_conclusion/view.dart b/lib/pages/video/ai_conclusion/view.dart
+index a44770c29..cbdc4cf30 100644
+--- a/lib/pages/video/ai_conclusion/view.dart
++++ b/lib/pages/video/ai_conclusion/view.dart
+@@ -107,7 +107,6 @@ class AiConclusionPanel extends CommonSlidePage {
+                                                   Duration(
+                                                     seconds: item.timestamp!,
+                                                   ),
+-                                                  isSeek: false,
+                                                 );
+                                               } catch (_) {}
+                                             })
+diff --git a/lib/pages/video/controller.dart b/lib/pages/video/controller.dart
+index b76dbadec..54f7a6ff5 100644
+--- a/lib/pages/video/controller.dart
++++ b/lib/pages/video/controller.dart
+@@ -566,8 +566,7 @@ class VideoDetailController extends GetxController
+   int get currPosInMilliseconds =>
+       defaultST?.inMilliseconds ?? plPlayerController.positionInMilliseconds;
+   @override
+-  Future<void> seekTo(Duration duration, {required bool isSeek}) =>
+-      plPlayerController.seekTo(duration, isSeek: isSeek);
++  Future<void> seekTo(Duration duration) => plPlayerController.seekTo(duration);
+ 
+   @override
+   Widget buildItem(Object item, Animation<double> animation) {
+@@ -611,7 +610,7 @@ class VideoDetailController extends GetxController
+                   }
+                   onRemoveItem(listData.indexOf(item), item);
+                 } else if (item is SegmentModel) {
+-                  onSkip(item, isSeek: false);
++                  onSkip(item);
+                   onRemoveItem(listData.indexOf(item), item);
+                 }
+               },
+@@ -954,6 +953,15 @@ class VideoDetailController extends GetxController
+         }
+       }
+ 
++      final video = dash.video;
++      if (video == null || video.isEmpty) {
++        Utils.reportError(
++          'null or empty dash video:\n'
++          'bvid: $bvid, cid: $cid, seasonId: $seasonId, epId: $epId, '
++          'videoType: $_actualVideoType',
++        );
++        return;
++      }
+       final cacheVideoQa = plPlayerController.cacheVideoQa!;
+       final (
+         int targetQuality,
+@@ -961,7 +969,7 @@ class VideoDetailController extends GetxController
+         VideoDecodeFormatType targetDecode,
+         VideoItem targetVideo,
+       ) = VideoUtils.findTargetVideo(
+-        dash.video!,
++        video,
+         cacheVideoQa,
+         response.acceptQuality,
+         response.supportFormats!,
+@@ -1388,7 +1396,7 @@ class VideoDetailController extends GetxController
+     try {
+       if (plPlayerController.enableBlock) {
+         if (listData.lastOrNull case final SegmentModel item) {
+-          onSkip(item, isSeek: false);
++          onSkip(item);
+           onRemoveItem(listData.indexOf(item), item);
+           return true;
+         }
+diff --git a/lib/pages/video/introduction/ugc/view.dart b/lib/pages/video/introduction/ugc/view.dart
+index cb0b3df50..76ecde93e 100644
+--- a/lib/pages/video/introduction/ugc/view.dart
++++ b/lib/pages/video/introduction/ugc/view.dart
+@@ -675,7 +675,6 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
+                             Duration(
+                               seconds: DurationUtils.parseDuration(matchStr),
+                             ),
+-                            isSeek: false,
+                           );
+                         } catch (_) {}
+                       },
+diff --git a/lib/pages/video/post_panel/view.dart b/lib/pages/video/post_panel/view.dart
+index a3809e88a..c135abafb 100644
+--- a/lib/pages/video/post_panel/view.dart
++++ b/lib/pages/video/post_panel/view.dart
+@@ -519,7 +519,7 @@ class _PostPanelState extends State<PostPanel>
+               final player = plPlayerController.videoPlayerController;
+               if (player != null) {
+                 final start = (item.segment.first * 1000).round();
+-                Future<void> seekTo() => plPlayerController.seek(
++                Future<void> seekTo() => plPlayerController.seekTo(
+                   Duration(milliseconds: (item.segment.second * 1000).round()),
+                 );
+                 if (start <= 0) {
+@@ -530,7 +530,7 @@ class _PostPanelState extends State<PostPanel>
+                   return;
+                 }
+                 final seek = max(0, start - 2000);
+-                await plPlayerController.seek(Duration(milliseconds: seek));
++                await plPlayerController.seekTo(Duration(milliseconds: seek));
+                 if (!player.state.playing) {
+                   await player.play();
+                 }
+diff --git a/lib/pages/video/reply/widgets/reply_item_grpc.dart b/lib/pages/video/reply/widgets/reply_item_grpc.dart
+index e6ccd6505..cc554d272 100644
+--- a/lib/pages/video/reply/widgets/reply_item_grpc.dart
++++ b/lib/pages/video/reply/widgets/reply_item_grpc.dart
+@@ -867,12 +867,13 @@ class ReplyItemGrpc extends StatelessWidget {
+           matchStr = matchStr.replaceAll('：', ':');
+           bool isValid = false;
+           try {
+-            final ctr = Get.find<VideoDetailController>(
+-              tag: getTag?.call() ?? Get.arguments['heroTag'],
+-            );
+-            isValid =
+-                DurationUtils.parseDuration(matchStr) * 1000 <=
+-                ctr.data.timeLength!;
++            final tag = getTag?.call() ?? Get.arguments?['heroTag'];
++            if (tag != null) {
++              final ctr = Get.find<VideoDetailController>(tag: tag);
++              isValid =
++                  DurationUtils.parseDuration(matchStr) * 1000 <=
++                  ctr.data.timeLength!;
++            }
+           } catch (e) {
+             if (kDebugMode) debugPrint('failed to validate: $e');
+           }
+@@ -892,7 +893,6 @@ class ReplyItemGrpc extends StatelessWidget {
+                             Duration(
+                               seconds: DurationUtils.parseDuration(matchStr),
+                             ),
+-                            isSeek: false,
+                           );
+                         } catch (e) {
+                           SmartDialog.showToast('跳转失败: $e');
+diff --git a/lib/pages/video/view_point/view.dart b/lib/pages/video/view_point/view.dart
+index dcc46c52e..3bad9ec23 100644
+--- a/lib/pages/video/view_point/view.dart
++++ b/lib/pages/video/view_point/view.dart
+@@ -120,10 +120,7 @@ class _ViewPointsPageState extends State<ViewPointsPage>
+         onTap: segment.from != null
+             ? () {
+                 Get.back();
+-                plPlayerController?.seekTo(
+-                  Duration(seconds: segment.from!),
+-                  isSeek: false,
+-                );
++                plPlayerController?.seekTo(Duration(seconds: segment.from!));
+               }
+             : null,
+         child: Padding(
+diff --git a/lib/pages/video/widgets/player_focus.dart b/lib/pages/video/widgets/player_focus.dart
+index 5481331eb..98a9a6b52 100644
+--- a/lib/pages/video/widgets/player_focus.dart
++++ b/lib/pages/video/widgets/player_focus.dart
+@@ -208,8 +208,9 @@ class PlayerFocus extends StatelessWidget {
+         case LogicalKeyboardKey.keyM:
+           if (hasPlayer) {
+             final isMuted = !plPlayerController.isMuted;
+-            plPlayerController.videoPlayerController!.setVolume(
+-              isMuted ? 0 : plPlayerController.volume.value * 100,
++            plPlayerController.setVolumeCapped(
++              plPlayerController.videoPlayerController,
++              isMuted ? 0 : plPlayerController.volume.value,
+             );
+             plPlayerController.isMuted = isMuted;
+             SmartDialog.showToast('${isMuted ? '' : '取消'}静音');
+diff --git a/lib/plugin/pl_player/controller.dart b/lib/plugin/pl_player/controller.dart
+index b5b5626c0..f5b5ea176 100644
+--- a/lib/plugin/pl_player/controller.dart
++++ b/lib/plugin/pl_player/controller.dart
+@@ -155,7 +155,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+   late DataSource dataSource;
+ 
+   Timer? _timer;
+-  StreamSubscription? _subForSeek;
+ 
+   Box setting = GStorage.setting;
+ 
+@@ -579,11 +578,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+     return null;
+   }
+ 
+-  static Future<void>? seekToIfExists(
+-    Duration position, {
+-    bool isSeek = true,
+-  }) {
+-    return _instance?.seekTo(position, isSeek: isSeek);
++  static Future<void>? seekToIfExists(Duration position) {
++    return _instance?.seekTo(position);
+   }
+ 
+   static double? getVolumeIfExists() {
+@@ -848,9 +844,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+     final opt = {
+       'video-sync': Pref.videoSync,
+       if (Platform.isAndroid) 'ao': Pref.audioOutput,
+-      'volume':
+-          (PlatformUtils.isMobile ? Pref.playerVolume : volume.value * 100)
+-              .toString(),
+     };
+     final autosync = Pref.autosync;
+     if (autosync != '0') {
+@@ -864,6 +857,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+       ),
+     );
+ 
++    // >100% 的音量走 af 增益+限幅，避免直接放大 mpv volume 导致削波
++    await setVolumeCapped(
++      player,
++      PlatformUtils.isMobile ? Pref.playerVolume / 100 : volume.value,
++    );
++
+     assert(_videoController == null);
+ 
+     _videoController = await VideoController.create(
+@@ -1179,18 +1178,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+     _subscriptions = null;
+   }
+ 
+-  void _cancelSubForSeek() {
+-    if (_subForSeek != null) {
+-      _subForSeek!.cancel();
+-      _subForSeek = null;
+-    }
+-  }
++  /// 跳转至指定位置
++  Future<void> seekTo(Duration position) async {
++    if (_playerCount == 0) return;
++
++    _heartDuration = position.inSeconds;
+ 
+-  Future<void> seek(Duration position, {bool isSeek = false}) async {
+-    if (isSeek) {
+-      /// 拖动进度条调节时，不等待第一帧，防止抖动
+-      await _videoPlayerController?.stream.buffer.first;
+-    }
+     danmakuController?.clear();
+     try {
+       await _videoPlayerController?.seek(position);
+@@ -1200,28 +1193,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+     }
+   }
+ 
+-  /// 跳转至指定位置
+-  Future<void> seekTo(Duration position, {bool isSeek = true}) async {
+-    if (_playerCount == 0) {
+-      return;
+-    }
+-    if (position < Duration.zero) {
+-      position = Duration.zero;
+-    }
+-    _heartDuration = position.inSeconds;
+-
+-    if (duration.value != 0) {
+-      seek(position, isSeek: isSeek);
+-    } else {
+-      // if (kDebugMode) debugPrint('seek duration else');
+-      _subForSeek?.cancel();
+-      _subForSeek = duration.listen((_) {
+-        seek(position, isSeek: isSeek);
+-        _cancelSubForSeek();
+-      });
+-    }
+-  }
+-
+   /// 设置倍速
+   Future<void> setPlaybackSpeed(double speed) async {
+     lastPlaybackSpeed = playbackSpeed;
+@@ -1250,7 +1221,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+     controls = !hideControls;
+     // repeat为true，将从头播放
+     if (repeat) {
+-      await seekTo(Duration.zero, isSeek: false);
++      await seekTo(Duration.zero);
+     }
+ 
+     await _videoPlayerController?.play();
+@@ -1308,7 +1279,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+       this.volume.value = volume;
+       try {
+         if (PlatformUtils.isDesktop) {
+-          await _videoPlayerController!.setVolume(volume * 100);
++          await setVolumeCapped(_videoPlayerController, volume);
+         } else {
+           FlutterVolumeController.updateShowSystemUI(false);
+           await FlutterVolumeController.setVolume(volume);
+@@ -1431,7 +1402,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+   void onForwardBackward(Duration duration) {
+     seekTo(
+       duration.clamp(Duration.zero, videoPlayerController!.state.duration),
+-      isSeek: false,
+     ).whenComplete(play);
+   }
+ 
+@@ -1660,7 +1630,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+     // 每次减1，最后销毁
+     resetScreenRotation();
+     cancelLongPressTimer();
+-    _cancelSubForSeek();
+     if (!_isCloseAll && _playerCount > 1) {
+       _playerCount -= 1;
+       _heartDuration = 0;
+diff --git a/lib/plugin/pl_player/view/view.dart b/lib/plugin/pl_player/view/view.dart
+index e44e288a6..ce310503e 100644
+--- a/lib/plugin/pl_player/view/view.dart
++++ b/lib/plugin/pl_player/view/view.dart
+@@ -971,7 +971,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
+       feedBack();
+       plPlayerController
+         ..position.value = seekToPos.inSeconds
+-        ..seekTo(seekToPos, isSeek: false)
++        ..seekTo(seekToPos)
+         ..seekToPos = null;
+     } else {
+       plPlayerController.position.value =
+@@ -1762,10 +1762,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
+                                     if (!plPlayerController
+                                         .controlsLock
+                                         .value) {
+-                                      plPlayerController.seekTo(
+-                                        position,
+-                                        isSeek: false,
+-                                      );
++                                      plPlayerController.seekTo(position);
+                                     }
+                                   }
+                                 : null,
+@@ -2370,10 +2367,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
+                     Icons.gps_fixed_outlined,
+                     color: Colors.white,
+                   ),
+-                  onTap: () => plPlayerController.seekTo(
+-                    Duration(seconds: seekOffset),
+-                    isSeek: false,
+-                  ),
++                  onTap: () =>
++                      plPlayerController.seekTo(Duration(seconds: seekOffset)),
+                 ),
+             ],
+             LiveDanmaku() => [
+diff --git a/lib/plugin/pl_player/widgets/bottom_control.dart b/lib/plugin/pl_player/widgets/bottom_control.dart
+index 7f1cb3dfb..1e00402fa 100644
+--- a/lib/plugin/pl_player/widgets/bottom_control.dart
++++ b/lib/plugin/pl_player/widgets/bottom_control.dart
+@@ -41,7 +41,7 @@ class BottomControl extends StatelessWidget {
+     controller
+       ..position.value = milliseconds ~/ 1000
+       ..onSeekEnd()
+-      ..seekTo(Duration(milliseconds: milliseconds), isSeek: false);
++      ..seekTo(Duration(milliseconds: milliseconds));
+   }
+ 
+   @override
+@@ -103,8 +103,7 @@ class BottomControl extends StatelessWidget {
+                         child: ViewPointSegmentProgressBar(
+                           segments: videoDetailController.viewPointList,
+                           onSeek: PlatformUtils.isDesktop
+-                              ? (position) =>
+-                                    controller.seekTo(position, isSeek: false)
++                              ? controller.seekTo
+                               : null,
+                         ),
+                       ),
+diff --git a/lib/services/audio_handler.dart b/lib/services/audio_handler.dart
+index 283693853..d0b081431 100644
+--- a/lib/services/audio_handler.dart
++++ b/lib/services/audio_handler.dart
+@@ -15,6 +15,7 @@ import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
+ import 'package:PiliPlus/plugin/pl_player/controller.dart';
+ import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
+ import 'package:PiliPlus/utils/android/bindings.g.dart';
++import 'package:PiliPlus/utils/device_utils.dart';
+ import 'package:PiliPlus/utils/image_utils.dart';
+ import 'package:PiliPlus/utils/path_utils.dart';
+ import 'package:PiliPlus/utils/storage_pref.dart';
+@@ -63,7 +64,10 @@ typedef _StatusConfig = (
+ 
+ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
+   VideoPlayerServiceHandler() {
+-    if (Platform.isAndroid) {
++    // Android 14 dispatches volume keys from the activity straight to the
++    // session without checking canHandleVolumeKey(), so a FIXED remote
++    // session swallows them there. Only verified to fall back on Android 16.
++    if (Platform.isAndroid && DeviceUtils.sdkInt >= 36) {
+       final jStr = AndroidHelper.manufacturer();
+       if (jStr != null &&
+           jStr.toDartString(releaseOriginal: true).toLowerCase() == 'vivo') {
+@@ -134,7 +138,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
+   @override
+   Future<void> seek(Duration position) {
+     return onSeek?.call(position) ??
+-        PlPlayerController.seekToIfExists(position, isSeek: false) ??
++        PlPlayerController.seekToIfExists(position) ??
+         Future.syncValue(null);
+   }
+ 
+diff --git a/lib/utils/accounts/account.dart b/lib/utils/accounts/account.dart
+index 6fdb65b0c..9e1dc3687 100644
+--- a/lib/utils/accounts/account.dart
++++ b/lib/utils/accounts/account.dart
+@@ -1,4 +1,5 @@
+ import 'package:PiliPlus/common/constants.dart';
++import 'package:PiliPlus/http/init.dart';
+ import 'package:PiliPlus/models/common/account_type.dart';
+ import 'package:PiliPlus/utils/accounts.dart';
+ import 'package:PiliPlus/utils/accounts/grpc_headers.dart';
+@@ -7,6 +8,7 @@ import 'package:PiliPlus/utils/storage.dart';
+ import 'package:PiliPlus/utils/storage_key.dart';
+ import 'package:PiliPlus/utils/storage_pref.dart';
+ import 'package:cookie_jar/cookie_jar.dart';
++import 'package:dio/dio.dart' show Options;
+ import 'package:hive_ce/hive.dart';
+ 
+ sealed class Account {
+@@ -154,7 +156,7 @@ class AnonymousAccount extends Account {
+   @override
+   final bool isLogin = false;
+   @override
+-  final DefaultCookieJar cookieJar = DefaultCookieJar()..setBuvid3();
++  final DefaultCookieJar cookieJar = DefaultCookieJar();
+   @override
+   final String? accessKey = null;
+   @override
+@@ -172,7 +174,7 @@ class AnonymousAccount extends Account {
+   late final Map<String, String> grpcHeaders = GrpcHeaders.newHeaders(this);
+ 
+   @override
+-  bool activated = false;
++  bool activated = true;
+ 
+   late String _buvid = Pref.buvid;
+   @override
+@@ -188,12 +190,46 @@ class AnonymousAccount extends Account {
+   @override
+   Future<void> delete() {
+     grpcHeaders['x-bili-fawkes-req-bin'] = GrpcHeaders.fawkes;
+-    return cookieJar.deleteAll().whenComplete(cookieJar.setBuvid3);
++    return cookieJar.deleteAll().whenComplete(_getBuvid);
+   }
+ 
+   static final _instance = AnonymousAccount._();
+ 
+-  AnonymousAccount._();
++  AnonymousAccount._() {
++    _getBuvid();
++  }
++
++  Future<void> _getBuvid() async {
++    try {
++      final res = await Request().get(
++        '/x/frontend/finger/spi',
++        options: Options(extra: {'account': const NoAccount()}),
++      );
++      final resData = res.data;
++      if (resData['code'] == 0) {
++        final data = resData['data'];
++        final String b3 = data['b_3'];
++        final String b4 = data['b_4'];
++        final bnut = (DateTime.now().millisecondsSinceEpoch ~/ 1000).toString();
++        (cookieJar.domainCookies['bilibili.com'] ??= {
++            '/': {},
++          })['/']!
++          ..['buvid3'] = SerializableCookie(
++            Cookie('buvid3', b3)..setBiliDomain(),
++          )
++          ..['b_nut'] = SerializableCookie(
++            Cookie('b_nut', bnut)..setBiliDomain(),
++          )
++          ..['buvid4'] = SerializableCookie(
++            Cookie('buvid4', b4)..setBiliDomain(),
++          );
++      } else {
++        throw resData;
++      }
++    } catch (_) {
++      cookieJar.setBuvid3();
++    }
++  }
+ 
+   factory AnonymousAccount() => _instance;
+ 
+diff --git a/lib/utils/app_scheme.dart b/lib/utils/app_scheme.dart
+index 36a44fd72..6b935e34b 100644
+--- a/lib/utils/app_scheme.dart
++++ b/lib/utils/app_scheme.dart
+@@ -59,9 +59,13 @@ abstract final class PiliScheme {
+   }
+ 
+   static int? _videoProgress(Map<String, String> queryParameters) {
+-    if ((queryParameters['start_progress'] ?? queryParameters['dm_progress'])
+-        case final p?) {
++    if (queryParameters['start_progress'] case final p?) {
+       return int.tryParse(p);
++    } else if (queryParameters['dm_progress'] case final p?) {
++      if (int.tryParse(p) case final progress?) {
++        // 弹幕定位：与官方客户端一致，提前 3 秒
++        return progress > 3000 ? progress - 3000 : 0;
++      }
+     } else if (queryParameters['t'] case final t0?) {
+       if (double.tryParse(t0) case final t1?) {
+         return (t1 * 1000).toInt();
+diff --git a/lib/utils/app_sign.dart b/lib/utils/app_sign.dart
+index c7ebb873f..1450e4331 100644
+--- a/lib/utils/app_sign.dart
++++ b/lib/utils/app_sign.dart
+@@ -1,7 +1,7 @@
+ import 'dart:convert' show utf8;
+ 
+ import 'package:PiliPlus/common/constants.dart';
+-import 'package:crypto/crypto.dart';
++import 'package:crypto/crypto.dart' show md5;
+ 
+ abstract final class AppSign {
+   static void appSign(
+@@ -36,7 +36,7 @@ abstract final class AppSign {
+       result.write(separator);
+       separator = '&';
+       result.write(Uri.encodeComponent(key));
+-      if (value != null && value.isNotEmpty) {
++      if (value != null) {
+         result
+           ..write('=')
+           ..write(Uri.encodeComponent(value));
+diff --git a/lib/utils/ios/pip_helper.dart b/lib/utils/ios/pip_helper.dart
+index fb2f5d776..aafd767a6 100644
+--- a/lib/utils/ios/pip_helper.dart
++++ b/lib/utils/ios/pip_helper.dart
+@@ -57,7 +57,6 @@ abstract final class IOSPipHelper {
+               milliseconds:
+                   ctr.positionInMilliseconds + (call.arguments as int),
+             ),
+-            isSeek: false,
+           );
+         }
+     }
+diff --git a/lib/utils/video_utils.dart b/lib/utils/video_utils.dart
+index ff42f0ea2..7bb6d8135 100644
+--- a/lib/utils/video_utils.dart
++++ b/lib/utils/video_utils.dart
+@@ -34,6 +34,17 @@ abstract final class VideoUtils {
+       return urls.first;
+     }
+ 
++    if (defaultCDNService == CDNService.akamai &&
++        !(isAudio && disableAudioCDN)) {
++      // Akamai URLs have their own signature (e.g. hdnts). Replacing another
++      // CDN's host preserves the wrong signature and results in HTTP 403.
++      // Keep the API-provided URL intact, including its encoded query string.
++      return urls.firstWhere(
++        (url) => Uri.tryParse(url)?.host == CDNService.akamai.host,
++        orElse: () => urls.first,
++      );
++    }
++
+     String? mcdnTf;
+     String? mcdnUpgcxcode;
+ 
+@@ -179,7 +190,7 @@ abstract final class VideoUtils {
+       orElse: () => targetQaVideoList.first,
+     );
+ 
+-    return (targetQuality, targetFormat, targetDecode, targetVideo);
++    return (targetVideo.id, targetFormat, targetDecode, targetVideo);
+   }
+ 
+   static AudioItem findTargetAudio(
+diff --git a/test/utils/cdn_url_test.dart b/test/utils/cdn_url_test.dart
+new file mode 100644
+index 000000000..cc4c11b0b
+--- /dev/null
++++ b/test/utils/cdn_url_test.dart
+@@ -0,0 +1,78 @@
++import 'package:PiliPlus/models/common/video/cdn_type.dart';
++import 'package:PiliPlus/utils/video_utils.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++void main() {
++  const cosov =
++      'https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/01/video.m4s'
++      '?os=cosovbv&upsig=cosov-signature';
++  const akamai =
++      'https://upos-hz-mirrorakam.akamaized.net/upgcxcode/01/video.m4s'
++      '?os=akam&upsig=akamai-signature&hdnts=exp%3D123~hmac%3Dabc&x=one%2btwo';
++  const mcdn = 'https://example.mcdn.bilivideo.cn:4483/v1/resource/video.m4s';
++
++  setUp(() {
++    VideoUtils.cdnService = CDNService.akamai;
++    VideoUtils.disableAudioCDN = false;
++  });
++
++  test('Akamai selects its signed backup without changing any bytes', () {
++    expect(VideoUtils.getCdnUrl([cosov, akamai]), akamai);
++  });
++
++  test('Akamai keeps a signed primary URL', () {
++    expect(VideoUtils.getCdnUrl([akamai, cosov]), akamai);
++  });
++
++  test('Akamai finds its backup after a relay URL', () {
++    expect(VideoUtils.getCdnUrl([mcdn, cosov, akamai]), akamai);
++  });
++
++  test('missing Akamai backup preserves the original primary URL', () {
++    expect(VideoUtils.getCdnUrl([cosov]), cosov);
++    expect(VideoUtils.getCdnUrl([mcdn, cosov]), mcdn);
++  });
++
++  test('Akamai selects the signed audio backup too', () {
++    expect(VideoUtils.getCdnUrl([cosov, akamai], isAudio: true), akamai);
++  });
++
++  test('disabled audio CDN still keeps the original audio mirror', () {
++    VideoUtils.disableAudioCDN = true;
++    expect(VideoUtils.getCdnUrl([cosov, akamai], isAudio: true), cosov);
++    expect(VideoUtils.getCdnUrl([cosov, akamai]), akamai);
++  });
++
++  test('base and backup selection retain their existing behavior', () {
++    expect(
++      VideoUtils.getCdnUrl([
++        mcdn,
++        cosov,
++        akamai,
++      ], defaultCDNService: CDNService.baseUrl),
++      mcdn,
++    );
++    expect(
++      VideoUtils.getCdnUrl([
++        mcdn,
++        cosov,
++        akamai,
++      ], defaultCDNService: CDNService.backupUrl),
++      cosov,
++    );
++  });
++
++  test('other configured mirrors retain their existing behavior', () {
++    expect(
++      VideoUtils.getCdnUrl([cosov, akamai], defaultCDNService: CDNService.ali),
++      Uri.parse(cosov).replace(host: CDNService.ali.host).toString(),
++    );
++  });
++
++  test('Akamai hostname must match exactly', () {
++    const lookalike =
++        'https://upos-hz-mirrorakam.akamaized.net.example.com/video.m4s';
++    expect(VideoUtils.getCdnUrl([cosov, lookalike, akamai]), akamai);
++    expect(VideoUtils.getCdnUrl([cosov, lookalike]), cosov);
++  });
++}

@@ -32,6 +32,8 @@ jobs:
       - name: 3 Apply Korean translation patch
         run: |
           set -eux
+          # 원본 PiliPlus 최신판에서 재생 관련 수정만 골라 먼저 얹기
+          git apply ko/upstream_fixes.patch
           git apply ko/ko.patch
           cp -r ko/lib/ko lib/ko
           # 메뉴·설정 등 고정 문구를 미리 번역해둔 한국어로 바꾸기
