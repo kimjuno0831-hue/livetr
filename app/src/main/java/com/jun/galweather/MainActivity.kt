@@ -232,6 +232,11 @@ class MainActivity : AppCompatActivity(), ManualRun.Listener, AskRun.Listener {
         headline.text = if (ok) r.optString("headline") else "이번 회차는 요약을 만들지 못했어"
         findViewById<TextView>(R.id.mood).text = if (!ok) "" else buildString {
             append("전체 분위기: ").append(r.optString("mood"))
+            val cp = r.optDouble("contentPct", -1.0)
+            if (cp >= 0) {
+                append("\n게임·세계관 글 약 ${cp.roundToInt()}% · 부정적인 글 약 ${r.optDouble("negPct", 0.0).roundToInt()}%")
+                if (r.optBoolean("clean")) append("\n☀ 게임 얘기 위주로 맑아요")
+            }
             val good = r.optJSONArray("goodNews")
             if (good != null && good.length() > 0) {
                 append("\n\n그래도 이런 얘기도 있어")

@@ -179,6 +179,24 @@ class Analyzer(
         val sev = (100 * (1 - exp(-k * raw)) / (1 - exp(-k))).coerceIn(0.0, 100.0)
         val baseSev = baselineSeverity()
         val sevLevel = severityLevel(sev, baseSev)
+        // ---------- 맑음 판정: 부정적인 글 비율 vs 게임·세계관 글 비율 ----------
+        val negCount = titleScore.size // 가벼운 불만(1)까지 포함
+        val contentIdx = HashSet<Int>()
+        llm.optJSONArray("contentTitles")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val idx = arr.optInt(i, -1)
+                // 내용 글이라도 비난(2 이상)이 섞이면 빼고 센다
+                if (byIndex.containsKey(idx) && (titleScore[idx] ?: 0) < 2) contentIdx += idx
+            }
+        }
+        val nTitles = titleList.size.toDouble()
+        val negPct = negCount * 100.0 / nTitles
+        val contentPct = contentIdx.size * 100.0 / nTitles
+        val cleanEval = titleList.size >= 20 && llm.has("contentTitles")
+        val clean = cleanEval && negPct <= prefs.cleanNegMax && contentPct >= prefs.cleanContentMin && sevLevel <= 1
+        report.put("negPct", negPct).put("contentPct", if (llm.has("contentTitles")) contentPct else -1.0)
+            .put("cleanEval", cleanEval).put("clean", clean)
+
         report.put("sev", sev).put("baseSev", baseSev).put("sevLevel", sevLevel).put("sevVersion", 2)
             .put("hostilePct", hostileCount * 100.0 / titleList.size)
             .put("titlePart", titlePart * 100).put("bodyPart", bodyPart * 100).put("commentPart", commentPart * 100)
@@ -353,11 +371,14 @@ class Analyzer(
   "infoTrend": "공략·정보글 동향 한 줄, 없으면 빈 문자열",
   "hostileTitles": [{"i": 제목 번호, "s": 1~3}],
   "detailScores": [{"i": 제목 번호, "s": 0~3, "c": 0~100}],
+  "contentTitles": [제목 번호, ...],
   "goodNews": ["무난하거나 즐거운 이야기 한 줄"],
   "hiddenCount": 정수
 }
 - topics는 비중 큰 순서로 최대 5개.
 - hostileTitles에는 제목 목록 중 적대도 1 이상인 것을 빠짐없이 넣는다. 제목 하나하나 확인해서 누락하지 않는다.
+- contentTitles에는 제목 목록 중 게임 내용·세계관 글을 빠짐없이 넣는다: 스토리·설정·세계관·캐릭터 이야기와 해석, 공략·플레이·덱/편성,
+  팬아트·팬픽 같은 창작, 작품 내용에 대한 감상. 운영·이슈·논란·과금 불만, 방송인 이야기, 작품과 상관없는 잡담·질문은 넣지 않는다.
 - detailScores에는 본문이 제공된 글 전부를 넣는다. s는 본문 자체의 적대도, c는 제공된 댓글 중 적대도 2 이상(대상이 분명한 비난·공격)인 댓글의 비율(%)이다. 댓글이 없으면 c는 -1.
 """.trimEnd()
         )

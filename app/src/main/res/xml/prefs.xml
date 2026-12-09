@@ -60,6 +60,32 @@
             app:title="화제의 원래 단어 보기" />
     </PreferenceCategory>
 
+    <PreferenceCategory app:title="맑은 갤 알림">
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="clean_notify"
+            app:summary="부정적인 글이 거의 없고 게임·세계관 글이 대부분이 되면 알려줘 (정기 요약 때 판정, 맑아진 순간에 한 번)"
+            app:title="맑은 갤 알림" />
+
+        <ListPreference
+            app:defaultValue="50"
+            app:dependency="clean_notify"
+            app:entries="@array/clean_content_names"
+            app:entryValues="@array/clean_content_values"
+            app:key="clean_content_min"
+            app:title="게임·세계관 글 비율 기준"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="5"
+            app:dependency="clean_notify"
+            app:entries="@array/clean_neg_names"
+            app:entryValues="@array/clean_neg_values"
+            app:key="clean_neg_max"
+            app:title="부정적인 글 비율 기준"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
     <PreferenceCategory app:title="실북갤 순위">
         <SwitchPreferenceCompat
             app:defaultValue="true"

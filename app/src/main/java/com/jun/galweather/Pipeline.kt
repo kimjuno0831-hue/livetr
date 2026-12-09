@@ -60,6 +60,11 @@ class Pipeline(private val ctx: Context, private val progress: (String) -> Unit 
                 st.lastReportAt = now
                 st.lastError = if (report.optBoolean("llmOk")) "" else report.optString("llmError")
                 if (!force) maybeNotify(g, report)
+                if (report.optBoolean("cleanEval")) {
+                    val clean = report.optBoolean("clean")
+                    if (clean && !st.wasClean && prefs.cleanNotify) notifyClean(g, report)
+                    st.wasClean = clean
+                }
             } else {
                 st.lastError = ""
             }
@@ -120,6 +125,31 @@ class Pipeline(private val ctx: Context, private val progress: (String) -> Unit 
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle("갤 날씨 · ${g.name}")
             .setContentText("‘$name’ 화제가 정점의 10% 아래로 잠잠해졌어요.")
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        try { NotificationManagerCompat.from(ctx).notify(id, n) } catch (e: SecurityException) {}
+    }
+
+    /** 부정적인 글이 거의 없고 게임·세계관 글이 대부분이 된 순간 */
+    private fun notifyClean(g: Gallery, r: JSONObject) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val id = (g.notifyId xor 0x3c3c) and 0x7fffffff
+        val pi = PendingIntent.getActivity(
+            ctx, id,
+            Intent(ctx, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(MainActivity.EXTRA_GALLERY, g.key),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val text = "게임·세계관 글이 ${r.optDouble("contentPct").toInt()}%, 부정적인 글은 ${r.optDouble("negPct").toInt()}%예요. 지금 들어가기 좋아요."
+        val n = NotificationCompat.Builder(ctx, App.CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle("갤 날씨 · ${g.name} 맑음 ☀")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(pi)
             .setAutoCancel(true)
             .build()

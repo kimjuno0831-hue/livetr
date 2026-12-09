@@ -30,6 +30,10 @@ class Prefs(context: Context) {
     val rankTop: Int get() = sp.getString(KEY_RANK_TOP, "10")!!.toIntOrNull()?.coerceIn(1, 100) ?: 10
     /** 기준 순위 안팎을 오가면 알림 */
     val rankNotify: Boolean get() = sp.getBoolean(KEY_RANK_NOTIFY, false)
+    /** 맑은 갤 알림: 부정적인 글이 거의 없고 게임·세계관 글이 대부분일 때 */
+    val cleanNotify: Boolean get() = sp.getBoolean(KEY_CLEAN_NOTIFY, false)
+    val cleanContentMin: Int get() = sp.getString(KEY_CLEAN_CONTENT, "50")!!.toIntOrNull()?.coerceIn(10, 100) ?: 50
+    val cleanNegMax: Int get() = sp.getString(KEY_CLEAN_NEG, "5")!!.toIntOrNull()?.coerceIn(0, 50) ?: 5
     val apiKey: String get() = sp.getString(KEY_API_KEY, "")!!.trim()
     val model: String get() = sp.getString(KEY_MODEL, DEFAULT_MODEL)!!.trim().ifEmpty { DEFAULT_MODEL }
 
@@ -56,6 +60,9 @@ class Prefs(context: Context) {
         const val KEY_RANK_ON = "rank_on"
         const val KEY_RANK_TOP = "rank_top"
         const val KEY_RANK_NOTIFY = "rank_notify"
+        const val KEY_CLEAN_NOTIFY = "clean_notify"
+        const val KEY_CLEAN_CONTENT = "clean_content_min"
+        const val KEY_CLEAN_NEG = "clean_neg_max"
         const val KEY_API_KEY = "api_key"
         const val KEY_MODEL = "model"
         const val KEY_FALLBACK = "fallback_models"
@@ -84,6 +91,11 @@ class GalleryState(private val sp: SharedPreferences, g: Gallery) {
     var lastCollectAt: Long
         get() = sp.getLong(prefix + "last_collect", 0L)
         set(v) = sp.edit().putLong(prefix + "last_collect", v).apply()
+
+    /** 직전 정기 요약이 '맑음'이었는지 (맑아진 순간에만 알리려고) */
+    var wasClean: Boolean
+        get() = sp.getBoolean(prefix + "was_clean", false)
+        set(v) = sp.edit().putBoolean(prefix + "was_clean", v).apply()
 
     var lastError: String
         get() = sp.getString(prefix + "last_error", "")!!
