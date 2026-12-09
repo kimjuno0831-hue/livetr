@@ -52,6 +52,13 @@ abstract final class KoDiag {
   static String? _audioUrl;
   static BaseItem? _sample;
 
+  static List<String> _videoAll = const [];
+  static List<String> _audioAll = const [];
+  static final Set<String> _tried = {};
+  static Future<void> Function(bool isAudio, String url)? _switch;
+  static bool _saw403 = false;
+  static int _switches = 0;
+
   static String? _probeText;
   static int? _probeStatus;
   static double? _probeSpeed; // MB/s
@@ -74,7 +81,11 @@ abstract final class KoDiag {
   }
 
   // 새 영상을 열기 시작할 때 (영상 정보 요청 직전)
-  static void begin(String what, {VoidCallback? reload}) {
+  static void begin(
+    String what, {
+    VoidCallback? reload,
+    Future<void> Function(bool isAudio, String url)? switchUrl,
+  }) {
     try {
       _sw
         ..reset()
@@ -83,6 +94,12 @@ abstract final class KoDiag {
       _mpv.clear();
       _what = what;
       _reload = reload;
+      _switch = switchUrl;
+      _videoAll = const [];
+      _audioAll = const [];
+      _tried.clear();
+      _saw403 = false;
+      _switches = 0;
       _apiOk = false;
       _apiErr = null;
       _apiMs = null;
@@ -125,7 +142,13 @@ abstract final class KoDiag {
     String? videoUrl,
     String? audioUrl,
     BaseItem? sample,
+    Iterable<String>? videoAll,
+    Iterable<String>? audioAll,
   }) {
+    if (videoAll != null) _videoAll = videoAll.toList();
+    if (audioAll != null) _audioAll = audioAll.toList();
+    if (videoUrl != null) _tried.add(videoUrl);
+    if (audioUrl != null && audioUrl.isNotEmpty) _tried.add(audioUrl);
     _qa = qa;
     _codec = codec;
     _videoBw = videoBw;
@@ -220,6 +243,7 @@ abstract final class KoDiag {
 
   static void mpvLog(String level, String prefix, String text) {
     try {
+      if (text.contains('HTTP error 403')) _saw403 = true;
       final line = '${_t(_ms)} [$level] $prefix: ${_short(text.trim(), 200)}';
       if (_mpv.isNotEmpty && _mpv.last.endsWith(line.substring(line.indexOf(' ')))) {
         return;
@@ -227,6 +251,74 @@ abstract final class KoDiag {
       _mpv.add(line);
       if (_mpv.length > 30) _mpv.removeAt(0);
     } catch (_) {}
+  }
+
+  // 영상/오디오 주소를 못 열면(403 등) 같은 영상의 다른 서버 주소로 바로 바꿔서 다시 열기.
+  // 처리했으면 true (원래의 3초 뒤 같은 주소 다시 열기는 건너뜀).
+  static bool tryFallback(String event) {
+    try {
+      const head = 'Failed to open ';
+      if (!event.startsWith(head)) return false;
+      var failed = event.substring(head.length).split('\n').first.trim();
+      // mpv는 주소 끝에 마침표를 붙임
+      if (failed.endsWith('.') &&
+          (failed.substring(0, failed.length - 1) == _videoUrl ||
+              failed.substring(0, failed.length - 1) == _audioUrl ||
+              _tried.contains(failed.substring(0, failed.length - 1)))) {
+        failed = failed.substring(0, failed.length - 1);
+      }
+      final bool isAudio;
+      if (failed == _videoUrl) {
+        isAudio = false;
+      } else if (failed == _audioUrl) {
+        isAudio = true;
+      } else {
+        // 이미 바꾼 예전 주소에서 늦게 온 오류는 무시
+        return _tried.contains(failed);
+      }
+      final all = isAudio ? _audioAll : _videoAll;
+      String? next;
+      for (final u in all) {
+        if (!_tried.contains(u)) {
+          next = u;
+          break;
+        }
+      }
+      final sw = _switch;
+      if (next == null || sw == null || _switches >= 6) {
+        ev('${isAudio ? '오디오' : '영상'} 주소를 열 수 없는데 바꿀 다른 서버가 없음');
+        _setProblem(
+          _saw403
+              ? '영상 서버가 플레이어 요청을 거부함 (403), 다른 서버도 없음 — CDN 비교·바꾸기를 눌러보세요'
+              : '영상 주소를 열 수 없음 — CDN 비교·바꾸기를 눌러보세요',
+        );
+        return false;
+      }
+      _tried.add(next);
+      _switches++;
+      if (isAudio) {
+        _audioUrl = next;
+      } else {
+        _videoUrl = next;
+      }
+      ev(
+        '${isAudio ? '오디오' : '영상'} 서버 ${_host(failed)}${_saw403 ? '(403)' : ''} → '
+        '${_host(next)}(으)로 바꿔서 다시 열기',
+      );
+      problem.value =
+          '${_host(failed)} 서버가 거부해서 ${_host(next)}(으)로 바꾸는 중…';
+      _clearTimer?.cancel();
+      _clearTimer = Timer(const Duration(seconds: 8), () {
+        if (_firstFrameMs != null && _bufStart == null) problem.value = null;
+      });
+      _openAt = null;
+      _firstFrameMs = null;
+      sw(isAudio, next);
+      return true;
+    } catch (e) {
+      ev('서버 바꾸기 실패: $e');
+      return false;
+    }
   }
 
   static void _setProblem(String p) {
@@ -250,6 +342,9 @@ abstract final class KoDiag {
   static String _judge(String what) {
     if (!_apiOk && _apiErr != null) {
       return '영상 정보를 못 받음: ${_short(_apiErr!)}';
+    }
+    if (_saw403 && _firstFrameMs == null) {
+      return '$what: 플레이어 요청만 서버가 거부함 (403, 앱에서 직접 받으면 정상) — CDN 비교·바꾸기';
     }
     final st = _probeStatus;
     if (st != null && st >= 400) {
@@ -397,7 +492,11 @@ abstract final class KoDiag {
         '화질: $_qa · 코덱 $_codec · 영상 ${_mbps(_videoBw)} + 오디오 ${_mbps(_audioBw)} '
         '(필요 ${_needMBs.toStringAsFixed(2)}MB/s)',
       );
-      b.writeln('서버: 영상 ${_host(_videoUrl)} · 오디오 ${_host(_audioUrl)}');
+      b.writeln(
+        '서버: 영상 ${_host(_videoUrl)} · 오디오 ${_host(_audioUrl)} · '
+        '후보 영상 ${_videoAll.map(_host).join(', ')} / 오디오 ${_audioAll.map(_host).join(', ')}'
+        '${_switches > 0 ? ' · 서버 바꿈 $_switches번' : ''}',
+      );
       b.writeln('서버 측정: ${_probeText ?? '아직 안 함'}');
       final p = _prop;
       if (p != null) {

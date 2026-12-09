@@ -1793,7 +1793,7 @@ index cbdc4cf30..9922057b9 100644
                          style: const TextStyle(
                            fontSize: 14,
 diff --git a/lib/pages/video/controller.dart b/lib/pages/video/controller.dart
-index 54f7a6ff5..bfcaa44e3 100644
+index 54f7a6ff5..3b37c0aef 100644
 --- a/lib/pages/video/controller.dart
 +++ b/lib/pages/video/controller.dart
 @@ -1,3 +1,5 @@
@@ -1811,7 +1811,24 @@ index 54f7a6ff5..bfcaa44e3 100644
      args = Get.arguments;
      videoType = args['videoType'];
      if (videoType == VideoType.pgc) {
-@@ -875,7 +879,13 @@ class VideoDetailController extends GetxController
+@@ -719,6 +723,16 @@ class VideoDetailController extends GetxController
+       audioUrl = VideoUtils.getCdnUrl(firstAudio.playUrls, isAudio: true);
+     }
+ 
++    // 한국어 번역: 화질을 바꿔도 재생 진단·서버 바꾸기가 새 주소를 따라가게
++    KoDiag.media(
++      qa: currentVideoQa.value?.desc,
++      codec: firstVideo.codecs,
++      videoBw: firstVideo.bandWidth,
++      videoUrl: videoUrl,
++      audioUrl: audioUrl,
++      sample: firstVideo,
++      videoAll: firstVideo.playUrls,
++    );
+     playerInit();
+   }
+ 
+@@ -875,7 +889,23 @@ class VideoDetailController extends GetxController
        preferCodecs = isWiFi ? Pref.preferCodecs : Pref.preferCodecsCellular;
      }
  
@@ -1819,13 +1836,23 @@ index 54f7a6ff5..bfcaa44e3 100644
 +    KoDiag.begin(
 +      '$bvid · cid ${cid.value} · ${(_actualVideoType ?? videoType).name}',
 +      reload: () => queryVideoUrl(fromReset: true),
++      switchUrl: (isAudio, url) {
++        if (isAudio) {
++          audioUrl = url;
++        } else {
++          videoUrl = url;
++        }
++        final pos = plPlayerController.videoPlayerController?.state.position;
++        if (pos != null && pos > Duration.zero) playedTime = pos;
++        return playerInit();
++      },
 +    );
      final result = await _getVideoUrl(VideoQuality.hdrVivid.code);
 +    KoDiag.apiDone(result is Success, result.toString());
  
      if (result case Success(:final response)) {
        data = response;
-@@ -940,6 +950,11 @@ class VideoDetailController extends GetxController
+@@ -940,6 +970,12 @@ class VideoDetailController extends GetxController
            _setVideoHeight();
            currentDecodeFormats = VideoDecodeFormatType.AVC;
            currentVideoQa.value = videoQuality;
@@ -1833,11 +1860,12 @@ index 54f7a6ff5..bfcaa44e3 100644
 +            qa: videoQuality.desc,
 +            codec: 'avc1 (durl)',
 +            videoUrl: videoUrl,
++            videoAll: durl.length == 1 ? durl.single.playUrls : null,
 +          );
            await initPlayerIfNeeded(autoFullScreenFlag);
            return;
          } else {
-@@ -993,6 +1008,15 @@ class VideoDetailController extends GetxController
+@@ -993,6 +1029,17 @@ class VideoDetailController extends GetxController
        } else {
          audioUrl = '';
        }
@@ -1849,11 +1877,13 @@ index 54f7a6ff5..bfcaa44e3 100644
 +        videoUrl: videoUrl,
 +        audioUrl: audioUrl,
 +        sample: firstVideo,
++        videoAll: firstVideo.playUrls,
++        audioAll: firstAudio?.playUrls,
 +      );
        await initPlayerIfNeeded(autoFullScreenFlag);
      } else {
        _autoPlay.value = false;
-@@ -1047,6 +1071,18 @@ class VideoDetailController extends GetxController
+@@ -1047,6 +1094,18 @@ class VideoDetailController extends GetxController
    late final showVP = true.obs;
    late final viewPointList = <ViewPointSegment>[].obs;
  
@@ -1872,7 +1902,7 @@ index 54f7a6ff5..bfcaa44e3 100644
    // 设定字幕轨道
    Future<void> setSubtitle(int index) async {
      if (index <= 0) {
-@@ -1254,6 +1290,7 @@ class VideoDetailController extends GetxController
+@@ -1254,6 +1313,7 @@ class VideoDetailController extends GetxController
  
    @override
    void onClose() {
@@ -2469,7 +2499,7 @@ index 588334a60..6a080227a 100644
                    width: btnWidth,
                    height: btnHeight,
 diff --git a/lib/plugin/pl_player/controller.dart b/lib/plugin/pl_player/controller.dart
-index f5b5ea176..f1699f140 100644
+index f5b5ea176..8a01f7d8c 100644
 --- a/lib/plugin/pl_player/controller.dart
 +++ b/lib/plugin/pl_player/controller.dart
 @@ -1,3 +1,5 @@
@@ -2547,11 +2577,15 @@ index f5b5ea176..f1699f140 100644
            if (log.level == 'error' || log.level == 'fatal') {
              Utils.reportError(
                '${log.level}: ${log.prefix}: ${log.text}\n${player.state.playlist}',
-@@ -1117,6 +1135,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
+@@ -1117,6 +1135,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
            }
          })),
        stream.error.listen((String event) {
-+        if (!isLive) KoDiag.onError(event);
++        if (!isLive) {
++          KoDiag.onError(event);
++          // 한국어 번역: 주소를 못 열면 다른 서버 주소로 바로 바꿈
++          if (dataSource is! FileSource && KoDiag.tryFallback(event)) return;
++        }
          if (dataSource is FileSource &&
              event.startsWith("Failed to open file")) {
            return;
@@ -2632,3 +2666,40 @@ index a9569ef58..4b7659b3d 100644
  
    static bool get pipNoDanmaku =>
        _setting.get(SettingBoxKey.pipNoDanmaku, defaultValue: false);
+diff --git a/lib/utils/video_utils.dart b/lib/utils/video_utils.dart
+index 7bb6d8135..2ad2cb293 100644
+--- a/lib/utils/video_utils.dart
++++ b/lib/utils/video_utils.dart
+@@ -23,10 +23,32 @@ abstract final class VideoUtils {
+     r'^https?://(?:(?:(?:\d{1,3}\.){3}\d{1,3}|[^/]+\.mcdn\.bilivideo\.(?:com|cn|net))(?:\:\d{1,5})?/v\d/resource)',
+   );
+ 
++  static bool _isAkamai(String url) =>
++      Uri.tryParse(url)?.host.endsWith('akamaized.net') ?? false;
++
++  // 한국어 번역: 해외(한국)에서 받는 Akamai 주소는 플레이어(ffmpeg)에서만 403이 나는 일이 있음.
++  // CDN을 Akamai로 고르지 않았으면, 같은 영상의 다른 서버 주소가 있을 때 그쪽을 먼저 씀.
+   static String getCdnUrl(
+     Iterable<String> urls, {
+     CDNService? defaultCDNService,
+     bool isAudio = false,
++  }) {
++    final service = defaultCDNService ?? cdnService;
++    final r = _getCdnUrl(urls, defaultCDNService: service, isAudio: isAudio);
++    if (service != CDNService.akamai && _isAkamai(r)) {
++      final others = urls.where((u) => !_isAkamai(u));
++      if (others.isNotEmpty) {
++        final r2 = _getCdnUrl(others, defaultCDNService: service, isAudio: isAudio);
++        if (r2.isNotEmpty && !_isAkamai(r2)) return r2;
++      }
++    }
++    return r;
++  }
++
++  static String _getCdnUrl(
++    Iterable<String> urls, {
++    CDNService? defaultCDNService,
++    bool isAudio = false,
+   }) {
+     defaultCDNService ??= cdnService;
+ 
