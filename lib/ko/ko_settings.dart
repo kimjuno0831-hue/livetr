@@ -125,7 +125,7 @@ List<SettingsModel> get koSettings => [
   ),
   const SwitchModel(
     title: '번역 안 된 탄막은 숨기기',
-    subtitle: '켜면 중국어 탄막이 섞여 나오지 않아요 (영상 시작 직후엔 탄막이 늦게 나올 수 있음)',
+    subtitle: '켜면 중국어 탄막이 섞여 나오지 않아요. 번역이 막혀 있는 동안은 원문을 보여줘요',
     leading: Icon(Icons.visibility_off_outlined),
     setKey: KoTr.kDmHide,
     defaultVal: false,

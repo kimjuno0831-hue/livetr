@@ -486,6 +486,15 @@ abstract final class KoTr {
     });
   }
 
+  // 탄막 번역이 막혀 있는지: 최근 묶음이 통째로 실패했거나, 맡긴 지 12초가 넘도록 하나도 안 옴
+  static bool _dmFailed = false;
+  static DateTime? _dmAskAt;
+  static bool get dmStuck {
+    if (_dmFailed || (googleBlocked && !aiFor('dm'))) return true;
+    final t = _dmAskAt;
+    return t != null && DateTime.now().difference(t).inSeconds >= 12;
+  }
+
   static bool isTranslated(String s) =>
       overrides.containsKey(s) || _cache.containsKey(s);
 
@@ -619,6 +628,7 @@ abstract final class KoTr {
       todo.add(t);
     }
     if (todo.isEmpty) return Future.value();
+    if (kind == 'dm') _dmAskAt ??= DateTime.now();
     _pending.addAll(todo);
     final ai = aiFor(kind);
     // 탄막은 양이 많아서 '구글 먼저'를 안 씀 (AI 를 쓰면 바로 AI 로)
@@ -680,6 +690,15 @@ abstract final class KoTr {
           _by[t] = '구글 번역 (AI가 막혀서)';
         }
         return;
+      }
+      if (job.kind == 'dm') {
+        final ok = out.where((e) => e != null && e.trim().isNotEmpty).length;
+        if (ok > 0) {
+          _dmFailed = false;
+          _dmAskAt = _lanes['bg']!.any((j) => j.kind == 'dm') ? DateTime.now() : null;
+        } else if (job.texts.length >= 3 || googleBlocked) {
+          _dmFailed = true;
+        }
       }
       for (var i = 0; i < job.texts.length; i++) {
         final r = i < out.length ? out[i] : null;

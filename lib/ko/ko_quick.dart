@@ -1,5 +1,6 @@
 // 번역 빠른 설정 (플레이어 위쪽 文A 버튼, 댓글 목록 위 文A 버튼, 검색 화면 文A 길게 누르기)
 import 'package:PiliPlus/ko/ko_diag.dart';
+import 'package:PiliPlus/ko/ko_dm.dart';
 import 'package:PiliPlus/ko/ko_engines_page.dart';
 import 'package:PiliPlus/ko/ko_translate.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -162,7 +163,12 @@ abstract final class KoQuick {
                         TextButton.icon(
                           onPressed: () => KoDiag.showSheet(context),
                           icon: const Icon(Icons.monitor_heart_outlined, size: 18),
-                          label: const Text('재생 진단'),
+                          label: const Text('영상이 안 나와요'),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => KoDm.showSheet(context),
+                          icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                          label: const Text('탄막이 안 보여요'),
                         ),
                       ],
                     ),

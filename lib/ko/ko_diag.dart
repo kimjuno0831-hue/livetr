@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
+import 'package:PiliPlus/ko/ko_dm.dart';
 import 'package:PiliPlus/ko/ko_translate.dart';
 import 'package:PiliPlus/models/common/video/cdn_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
@@ -20,9 +21,62 @@ import 'package:dio/dio.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
+// 문제 종류 → 화면에 보여줄 쉬운 말과 해결 순서가 정해짐
+enum KoTrouble {
+  info('영상 정보를 못 받았어요', '빌리빌리에서 영상 주소를 받지 못했어요. 잠깐 끊긴 것이면 다시 불러오면 돼요.'),
+  refused('영상 서버가 연결을 거부했어요', '인터넷 문제가 아니라, 지금 연결된 영상 서버가 안 받아주는 거예요. 다른 서버로 바꾸면 돼요.'),
+  slow('영상 서버가 느려요', '지금 화질을 감당할 만큼 빨리 받아지지 않아서 자꾸 멈춰요.'),
+  device('이 화질을 폰이 버거워해요', '영상은 잘 받아지는데 폰이 제때 재생하지 못해요. 재생 방식을 바꾸거나 화질을 낮추면 돼요.'),
+  network('인터넷 연결이 불안해요', '영상 서버에 아예 연결되지 않아요. 와이파이나 데이터가 켜져 있는지 먼저 확인해 보세요.'),
+  unknown('영상이 멈췄어요', '뚜렷한 원인은 못 찾았어요. 아래 순서대로 하나씩 해 보세요.'),
+  switching('다른 서버로 바꾸는 중이에요', '자동으로 다시 연결하고 있어요. 조금만 기다려 주세요.');
+
+  final String title;
+  final String why;
+  const KoTrouble(this.title, this.why);
+}
+
+enum _Fix { reload, server, quality, avc, cdn }
+
 abstract final class KoDiag {
+  // 영상 주소를 10MB씩 나눠서 요청 (mpv 옵션)
+  static const netOptions = {'stream-lavf-o': 'request_size=10485760'};
+
+  static const kShow = 'koDiagBadge';
+  static bool get showBadge {
+    try {
+      return GStorage.setting.get(kShow, defaultValue: true) == true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static KoTrouble _kind = KoTrouble.unknown;
+  // 이 영상에서 ✕ 를 눌렀는지
+  static bool _dismissed = false;
+  static final Set<_Fix> _triedFix = {};
+  static String? Function()? _lowerQuality;
+  static bool Function()? _useAvc;
+  static int? _okSince;
+  // 마지막으로 제대로 재생된 위치 (오류가 나면 플레이어 위치는 0으로 돌아가므로 따로 기억)
+  static Duration? lastPos;
+  // 문제가 아직 안 풀렸는지 (✕ 로 숨겨도 유지)
+  static bool _active = false;
+
+  static void dismiss() {
+    _dismissed = true;
+    problem.value = null;
+  }
+
+  static void _show(KoTrouble k) {
+    _kind = k;
+    _okSince = null;
+    _active = true;
+    if (!_dismissed) problem.value = k;
+  }
+
   // 플레이어 위에 띄울 짧은 문제 설명 (없으면 null)
-  static final ValueNotifier<String?> problem = ValueNotifier(null);
+  static final ValueNotifier<KoTrouble?> problem = ValueNotifier(null);
 
   static final List<String> _log = [];
   static final List<String> _mpv = [];
@@ -65,7 +119,6 @@ abstract final class KoDiag {
   static bool _probing = false;
 
   static Timer? _watch;
-  static Timer? _clearTimer;
   static String? _verdict;
 
   static int get _ms => _sw.elapsedMilliseconds;
@@ -85,8 +138,18 @@ abstract final class KoDiag {
     String what, {
     VoidCallback? reload,
     Future<void> Function(bool isAudio, String url)? switchUrl,
+    String? Function()? lowerQuality,
+    bool Function()? useAvc,
   }) {
     try {
+      _lowerQuality = lowerQuality;
+      _useAvc = useAvc;
+      // 다른 영상으로 넘어가면 ✕ 와 '해 봤음' 표시를 지움
+      if (what != _what) {
+        _dismissed = false;
+        _triedFix.clear();
+        lastPos = null;
+      }
       _sw
         ..reset()
         ..start();
@@ -117,8 +180,8 @@ abstract final class KoDiag {
       _probeStatus = null;
       _probeSpeed = null;
       _verdict = null;
+      _active = false;
       _watch?.cancel();
-      _clearTimer?.cancel();
       problem.value = null;
       ev('영상 정보 요청 ($what)');
     } catch (_) {}
@@ -130,7 +193,7 @@ abstract final class KoDiag {
     _apiErr = ok ? null : err;
     ev(ok ? '영상 정보 받음 (${_apiMs}ms)' : '영상 정보 실패: $err');
     if (!ok) {
-      _setProblem('영상 정보를 못 받음: ${_short(err ?? '')}');
+      _setProblem('영상 정보를 못 받음: ${_short(err ?? '')}', KoTrouble.info);
     }
   }
 
@@ -187,9 +250,20 @@ abstract final class KoDiag {
   }
 
   static void onPosition(Duration pos) {
+    if (pos > Duration.zero) lastPos = pos;
     if (_firstFrameMs == null && _openAt != null && pos.inMilliseconds > 0) {
       _firstFrameMs = _ms - _openAt!;
       ev('첫 화면 (열고 나서 ${_firstFrameMs}ms)');
+    }
+    // 4초 동안 문제없이 재생되면 표시를 스스로 지움
+    if (_active && _bufStart == null && pos.inMilliseconds > 0) {
+      final since = _okSince ??= _ms;
+      if (_ms - since >= 4000) {
+        ev('다시 정상 재생');
+        _active = false;
+        problem.value = null;
+        _okSince = null;
+      }
     }
   }
 
@@ -200,6 +274,7 @@ abstract final class KoDiag {
     if (buffering) {
       if (_bufStart != null) return;
       _bufStart = _ms;
+      _okSince = null;
       _bufCount++;
       _bufTimer?.cancel();
       // 5초 넘게 멈춰 있으면 원인 찾기
@@ -217,12 +292,6 @@ abstract final class KoDiag {
       _bufTotalMs += d;
       // 짧은 버퍼링(첫 로딩 포함)은 기록만
       if (d >= 800) ev('로딩 끝 (${(d / 1000).toStringAsFixed(1)}초)');
-      if (problem.value != null) {
-        _clearTimer?.cancel();
-        _clearTimer = Timer(const Duration(seconds: 20), () {
-          if (_bufStart == null) problem.value = null;
-        });
-      }
     }
   }
 
@@ -231,9 +300,13 @@ abstract final class KoDiag {
     _lastError = e;
     ev('오류: ${_short(e, 160)}');
     if (e.contains('403') || e.contains('Forbidden')) {
-      _setProblem('영상 서버가 접근을 거부함 (403) — CDN을 바꿔보세요');
+      _setProblem('영상 서버가 접근을 거부함 (403)', KoTrouble.refused);
     } else if (e.startsWith('Could not open codec')) {
-      _setProblem('이 기기에서 코덱을 못 엶 — 코덱 우선순위를 AVC로');
+      // 소프트웨어 방식으로 넘어가서 잘 나오는 일이 많으므로, 3초 뒤에도 안 나오면 알림
+      _verdict = '이 기기에서 코덱을 못 엶: ${_short(e)}';
+      Timer(const Duration(seconds: 3), () {
+        if (_firstFrameMs == null && _wantPlay) _show(KoTrouble.device);
+      });
     } else if (e.startsWith('Failed to open') ||
         e.startsWith('Can not open') ||
         e.startsWith('tcp:')) {
@@ -291,6 +364,7 @@ abstract final class KoDiag {
           _saw403
               ? '영상 서버가 플레이어 요청을 거부함 (403), 다른 서버도 없음 — CDN 비교·바꾸기를 눌러보세요'
               : '영상 주소를 열 수 없음 — CDN 비교·바꾸기를 눌러보세요',
+          KoTrouble.refused,
         );
         return false;
       }
@@ -305,12 +379,7 @@ abstract final class KoDiag {
         '${isAudio ? '오디오' : '영상'} 서버 ${_host(failed)}${_saw403 ? '(403)' : ''} → '
         '${_host(next)}(으)로 바꿔서 다시 열기',
       );
-      problem.value =
-          '${_host(failed)} 서버가 거부해서 ${_host(next)}(으)로 바꾸는 중…';
-      _clearTimer?.cancel();
-      _clearTimer = Timer(const Duration(seconds: 8), () {
-        if (_firstFrameMs != null && _bufStart == null) problem.value = null;
-      });
+      _show(KoTrouble.switching);
       _openAt = null;
       _firstFrameMs = null;
       sw(isAudio, next);
@@ -321,54 +390,59 @@ abstract final class KoDiag {
     }
   }
 
-  static void _setProblem(String p) {
+  static void _setProblem(String p, KoTrouble k) {
     _verdict = p;
-    _clearTimer?.cancel();
-    problem.value = p;
+    ev('판정: $p');
+    _show(k);
   }
 
   // 문제가 생겼을 때: 지금 영상 주소를 직접 조금 받아보고 원인을 짐작
   static Future<void> _diagnose(String what) async {
-    if (_verdict == null || problem.value == null) {
-      problem.value = '$what · 원인 확인 중…';
-    }
+    final url = _videoUrl;
     await probe();
-    _setProblem(_judge(what));
+    // 재는 동안 다른 영상으로 넘어갔거나 이미 다시 잘 나오면 띄우지 않음
+    if (url != _videoUrl) return;
+    if (_firstFrameMs != null && _bufStart == null) {
+      ev('$what → 저절로 풀림');
+      return;
+    }
+    final (k, text) = _judge(what);
+    _setProblem(text, k);
   }
 
   static double get _needMBs =>
       ((_videoBw ?? 0) + (_audioBw ?? 0)) / 8 / 1000000;
 
-  static String _judge(String what) {
+  static (KoTrouble, String) _judge(String what) {
     if (!_apiOk && _apiErr != null) {
-      return '영상 정보를 못 받음: ${_short(_apiErr!)}';
+      return (KoTrouble.info, '영상 정보를 못 받음: ${_short(_apiErr!)}',);
     }
     if (_saw403 && _firstFrameMs == null) {
-      return '$what: 플레이어 요청만 서버가 거부함 (403, 앱에서 직접 받으면 정상) — CDN 비교·바꾸기';
+      return (KoTrouble.refused, '$what: 플레이어 요청만 서버가 거부함 (403, 앱에서 직접 받으면 정상) — CDN 비교·바꾸기',);
     }
     final st = _probeStatus;
     if (st != null && st >= 400) {
-      return '영상 서버가 거부함 ($st) — CDN을 바꿔보세요';
+      return (KoTrouble.refused, '영상 서버가 거부함 ($st) — CDN을 바꿔보세요',);
     }
     if (_probeSpeed == null) {
-      return '$what: 영상 서버에 연결이 안 됨 — 인터넷 연결이나 CDN 확인';
+      return (KoTrouble.network, '$what: 영상 서버에 연결이 안 됨 — 인터넷 연결이나 CDN 확인',);
     }
     final need = _needMBs;
     final sp = _probeSpeed!;
     final cache = _cacheSpeed();
     if (need > 0 && sp < need * 1.5) {
-      return '$what: 영상 서버 속도가 느림 (${sp.toStringAsFixed(2)}MB/s, '
-          '이 화질엔 ${need.toStringAsFixed(2)}MB/s 필요) — CDN 바꾸기나 화질 낮추기';
+      return (KoTrouble.slow, '$what: 영상 서버 속도가 느림 (${sp.toStringAsFixed(2)}MB/s, '
+          '이 화질엔 ${need.toStringAsFixed(2)}MB/s 필요) — CDN 바꾸기나 화질 낮추기',);
     }
     final drops = _drops();
     if (drops != null && drops > 30) {
-      return '$what: 다운로드는 충분한데 기기가 영상을 늦게 풂 (프레임 $drops개 버림) — 코덱을 AVC로';
+      return (KoTrouble.device, '$what: 다운로드는 충분한데 기기가 영상을 늦게 풂 (프레임 $drops개 버림) — 코덱을 AVC로',);
     }
     if (cache != null && need > 0 && cache < need && sp >= need * 1.5) {
-      return '$what: 처음 연결은 빠른데 재생 중 받는 속도가 떨어짐 '
-          '(${cache.toStringAsFixed(2)}MB/s) — CDN 바꾸기';
+      return (KoTrouble.slow, '$what: 처음 연결은 빠른데 재생 중 받는 속도가 떨어짐 '
+          '(${cache.toStringAsFixed(2)}MB/s) — CDN 바꾸기',);
     }
-    return '$what: 서버 속도는 충분 (${sp.toStringAsFixed(1)}MB/s) — 자세히 눌러서 기록 확인';
+    return (KoTrouble.unknown, '$what: 서버 속도는 충분 (${sp.toStringAsFixed(1)}MB/s) — 자세히 눌러서 기록 확인',);
   }
 
   static double? _cacheSpeed() {
@@ -519,6 +593,7 @@ abstract final class KoDiag {
         '시간: 정보 ${_apiMs ?? '-'}ms · 첫 화면 ${_firstFrameMs ?? '-'}ms · '
         '로딩 $_bufCount번 합계 ${(_bufTotalMs / 1000).toStringAsFixed(1)}초',
       );
+      b.writeln('탄막: ${KoDm.summary()}');
       b.writeln('번역: 최근 1분 요청 ${KoTr.requestsLastMinute}회 · 구글 ${KoTr.googleStatus}');
       if (_lastError != null) b.writeln('마지막 오류: $_lastError');
       b.writeln('— 기록 —');
@@ -550,6 +625,101 @@ abstract final class KoDiag {
     _reload?.call();
   }
 
+  // ── 해결 방법 ──
+  static List<_Fix> _order(KoTrouble k) => switch (k) {
+    KoTrouble.refused => const [_Fix.server, _Fix.reload, _Fix.cdn, _Fix.quality],
+    KoTrouble.slow => const [_Fix.quality, _Fix.server, _Fix.cdn, _Fix.reload],
+    KoTrouble.device => const [_Fix.avc, _Fix.quality, _Fix.reload],
+    _ => const [_Fix.reload, _Fix.server, _Fix.quality, _Fix.cdn],
+  };
+
+  static (IconData, String, String) _label(_Fix f) => switch (f) {
+    _Fix.reload => (Icons.refresh, '다시 불러오기', '보던 곳부터 다시 이어져요. 잃는 건 없어요.'),
+    _Fix.server => (Icons.swap_horiz, '다른 서버로 바꾸기', '같은 영상을 다른 곳에서 받아요. 화질은 그대로예요.'),
+    _Fix.quality => (Icons.hd_outlined, '화질 한 단계 낮추기', '받는 양이 줄어서 덜 끊겨요. 지금: ${_qa ?? '모름'}'),
+    _Fix.avc => (Icons.memory, '가벼운 재생 방식으로 바꾸기', '화질은 거의 같고 폰이 덜 힘들어해요.'),
+    _Fix.cdn => (Icons.speed, '서버 직접 고르기', '서버마다 속도를 재서 보여줘요. 숫자가 큰 것을 고르면 돼요.'),
+  };
+
+  static bool get _hasNextServer {
+    final now = _host(_videoUrl);
+    return _switch != null &&
+        _videoAll.any((u) => _host(u) != now && !_tried.contains(u));
+  }
+
+  // 아직 안 써본 다른 서버로 직접 바꾸기. 없으면 false
+  static bool _nextServer() {
+    final sw = _switch;
+    final now = _host(_videoUrl);
+    if (sw == null) return false;
+    for (final u in _videoAll) {
+      if (_host(u) == now || _tried.contains(u)) continue;
+      _tried.add(u);
+      _videoUrl = u;
+      _openAt = null;
+      _firstFrameMs = null;
+      ev('직접 서버 바꾸기 → ${_host(u)}');
+      // 소리도 같은 서버 것이 있으면 같이 바꿈
+      for (final a in _audioAll) {
+        if (_host(a) == _host(u)) {
+          _audioUrl = a;
+          sw(true, a).whenComplete(() => sw(false, u));
+          return true;
+        }
+      }
+      sw(false, u);
+      return true;
+    }
+    return false;
+  }
+
+  static Future<void> _run(BuildContext context, _Fix f) async {
+    _triedFix.add(f);
+    _dismissed = false;
+    void done(String msg) {
+      problem.value = null;
+      SmartDialog.showToast('$msg\n10초쯤 기다려 보세요');
+    }
+
+    switch (f) {
+      case _Fix.reload:
+        ev('직접 다시 불러오기');
+        Navigator.of(context).pop();
+        // 같은 주소를 다시 열면 또 거부당하므로, 영상 주소부터 새로 받음
+        final r = _reload ?? _refresh;
+        r?.call();
+        done('다시 불러오고 있어요');
+      case _Fix.server:
+        if (_nextServer()) {
+          Navigator.of(context).pop();
+          done('다른 서버로 바꿨어요');
+        } else {
+          SmartDialog.showToast('바로 바꿀 서버가 더 없어요. 속도를 재서 골라 볼게요');
+          await _run(context, _Fix.cdn);
+        }
+      case _Fix.quality:
+        final q = _lowerQuality?.call();
+        if (q == null) {
+          SmartDialog.showToast('이미 가장 낮은 화질이에요. 다음 방법을 해 보세요');
+        } else {
+          ev('직접 화질 낮추기 → $q');
+          Navigator.of(context).pop();
+          done('화질을 $q(으)로 낮췄어요');
+        }
+      case _Fix.avc:
+        if (_useAvc?.call() ?? false) {
+          ev('직접 AVC로 바꾸기');
+          Navigator.of(context).pop();
+          done('재생 방식을 바꿨어요');
+        } else {
+          SmartDialog.showToast('이미 가장 가벼운 방식이에요. 화질을 낮춰 보세요');
+        }
+      case _Fix.cdn:
+        await _changeCdn(context);
+        if (context.mounted) Navigator.of(context).pop();
+    }
+  }
+
   static Future<void> showSheet(BuildContext context) {
     return showModalBottomSheet(
       context: context,
@@ -559,72 +729,83 @@ abstract final class KoDiag {
       builder: (context) => StatefulBuilder(
         builder: (context, setState) {
           final cs = ColorScheme.of(context);
-          final text = report();
+          final bad = _active;
+          final kind = bad ? _kind : KoTrouble.unknown;
+          // 바꿀 서버가 안 남았으면 그 항목은 빼고 보여줌
+          final fixes = _order(
+            kind,
+          ).where((f) => f != _Fix.server || _hasNextServer).toList();
+          // 아직 안 해 본 것 중 첫 번째를 추천
+          final next = fixes.where((f) => !_triedFix.contains(f)).firstOrNull;
           return DraggableScrollableSheet(
             expand: false,
-            initialChildSize: 0.7,
+            initialChildSize: 0.75,
             maxChildSize: 0.95,
             builder: (context, sc) => ListView(
               controller: sc,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               children: [
-                Text('재생 진단', style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 6),
                 Text(
-                  _verdict ?? '지금 영상에서 발견된 문제가 없어요.',
-                  style: TextStyle(color: _verdict == null ? cs.outline : cs.error),
+                  bad ? kind.title : '지금은 발견된 문제가 없어요',
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
+                const SizedBox(height: 6),
+                Text(bad ? kind.why : '그래도 영상이 이상하면 아래 순서대로 해 보세요.'),
+                const SizedBox(height: 14),
+                Text(
+                  '위에서부터 하나씩 눌러 보세요',
+                  style: TextStyle(fontWeight: FontWeight.bold, color: cs.primary),
+                ),
+                const SizedBox(height: 6),
+                for (final (i, f) in fixes.indexed)
+                  _FixTile(
+                    number: i + 1,
+                    label: _label(f),
+                    recommended: f == next,
+                    tried: _triedFix.contains(f),
+                    onTap: () async {
+                      await _run(context, f);
+                      if (context.mounted) setState(() {});
+                    },
+                  ),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
+                Text(
+                  '다 해 봐도 안 되면 아래 버튼으로 기록을 복사해서 Claude에게 붙여넣어 주세요.',
+                  style: TextStyle(fontSize: 12.5, color: cs.outline),
+                ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => Utils.copyText(report(), toastText: '기록을 복사했어요'),
+                    icon: const Icon(Icons.copy, size: 18),
+                    label: const Text('기록 복사하기'),
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('영상 위에 문제 알림 띄우기'),
+                  subtitle: const Text('꺼도 文A 버튼 → \'영상이 안 나와요\'로 이 창을 열 수 있어요'),
+                  value: showBadge,
+                  onChanged: (v) {
+                    GStorage.setting.put(kShow, v);
+                    if (!v) problem.value = null;
+                    setState(() {});
+                  },
+                ),
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: const Text('자세한 기록 (몰라도 돼요)'),
                   children: [
-                    FilledButton.tonalIcon(
-                      onPressed: () {
-                        Utils.copyText(report(), toastText: '보고서를 복사했어요');
-                      },
-                      icon: const Icon(Icons.copy, size: 18),
-                      label: const Text('보고서 복사'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _probing
-                          ? null
-                          : () async {
-                              setState(() {});
-                              await probe();
-                              if (context.mounted) setState(() {});
-                            },
-                      icon: const Icon(Icons.speed, size: 18),
-                      label: const Text('서버 속도 재기'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        await _changeCdn(context);
-                        if (context.mounted) Navigator.of(context).pop();
-                      },
-                      icon: const Icon(Icons.dns_outlined, size: 18),
-                      label: const Text('CDN 비교·바꾸기'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        ev('직접 다시 불러오기');
-                        _refresh?.call();
-                        Navigator.of(context).pop();
-                      },
-                      icon: const Icon(Icons.refresh, size: 18),
-                      label: const Text('다시 불러오기'),
+                    SelectableText(
+                      report(),
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontFamily: 'monospace',
+                        height: 1.4,
+                      ),
                     ),
                   ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  '문제가 계속되면 \'보고서 복사\'를 눌러 Claude에게 붙여넣어 주세요.',
-                  style: TextStyle(fontSize: 12, color: cs.outline),
-                ),
-                const SizedBox(height: 8),
-                SelectableText(
-                  text,
-                  style: const TextStyle(fontSize: 11.5, fontFamily: 'monospace', height: 1.4),
                 ),
               ],
             ),
@@ -635,35 +816,109 @@ abstract final class KoDiag {
   }
 }
 
-// 플레이어 위에 뜨는 '재생 문제' 표시. 누르면 진단 창.
+class _FixTile extends StatelessWidget {
+  const _FixTile({
+    required this.number,
+    required this.label,
+    required this.recommended,
+    required this.tried,
+    required this.onTap,
+  });
+
+  final int number;
+  final (IconData, String, String) label;
+  final bool recommended;
+  final bool tried;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = ColorScheme.of(context);
+    final (icon, title, sub) = label;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: recommended ? cs.primaryContainer : cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          leading: Icon(icon, color: recommended ? cs.onPrimaryContainer : null),
+          title: Text(
+            '$number. $title',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(sub),
+          trailing: tried
+              ? const Text('해 봤음')
+              : recommended
+              ? const Text('추천')
+              : null,
+          onTap: onTap,
+        ),
+      ),
+    );
+  }
+}
+
+// 플레이어 위쪽에 작게 뜨는 알림. '해결 방법'은 안내 창, ✕ 는 이 영상에서 숨기기.
 class KoDiagBadge extends StatelessWidget {
   const KoDiagBadge({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<String?>(
+    return ValueListenableBuilder<KoTrouble?>(
       valueListenable: KoDiag.problem,
       builder: (context, p, _) {
-        if (p == null) return const SizedBox.shrink();
+        if (p == null || !KoDiag.showBadge) return const SizedBox.shrink();
+        const style = TextStyle(color: Colors.white, fontSize: 12.5);
         return Align(
           alignment: Alignment.topCenter,
           child: Padding(
             padding: const EdgeInsets.only(top: 46, left: 12, right: 12),
-            child: GestureDetector(
-              onTap: () => KoDiag.showSheet(context),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.72),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.8)),
-                ),
-                child: Text(
-                  '⚠ $p  · 자세히',
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.35),
-                ),
+            child: Material(
+              color: Colors.black.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(20),
+              clipBehavior: Clip.antiAlias,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(width: 14),
+                  Flexible(
+                    child: Text(
+                      p.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: style,
+                    ),
+                  ),
+                  if (p != KoTrouble.switching)
+                    InkWell(
+                      onTap: () => KoDiag.showSheet(context),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+                        child: Text(
+                          '해결 방법',
+                          style: TextStyle(
+                            color: Colors.orangeAccent,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  const InkWell(
+                    onTap: KoDiag.dismiss,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(8, 10, 13, 10),
+                      child: Icon(
+                        Icons.close,
+                        size: 19,
+                        color: Colors.white,
+                        semanticLabel: '알림 닫기',
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
